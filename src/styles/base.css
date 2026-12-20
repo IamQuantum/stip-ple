@@ -1,0 +1,26 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  color: var(--ink-text);
+  font-family: 'Inter', sans-serif;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+.label {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  color: var(--ink-quiet);
+  letter-spacing: 2px;
+}
+.tile {
+  background: var(--ink-card);
+  border-radius: 28px;
+  box-sizing: border-box;
+}

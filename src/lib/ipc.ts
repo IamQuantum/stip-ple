@@ -1,0 +1,31 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+
+export type TabId = 'home' | 'phone' | 'notes' | 'claude';
+
+export const toggleSheet = (): Promise<void> => invoke('toggle_sheet');
+export const hideSheet = (): Promise<void> => invoke('hide_sheet');
+
+export type Meters = { cpu: number; ram: number; battery: number | null; charging: boolean; net_bps: number };
+export const readMeters = (): Promise<Meters> => invoke('read_meters');
+
+export type WinDot = { id: number; title: string; focused: boolean };
+export const listWindows = (): Promise<WinDot[]> => invoke('list_windows');
+export const focusWindow = (id: number): Promise<void> => invoke('focus_window', { id });
+export const onWindows = (cb: (w: WinDot[]) => void) => listen<WinDot[]>('windows', (e) => cb(e.payload));
+
+export type Volume = { level: number; muted: boolean };
+export const getVolume = (): Promise<Volume> => invoke('get_volume');
+export const setVolume = (level: number): Promise<void> => invoke('set_volume', { level });
+export const onVolume = (cb: (v: Volume) => void) => listen<Volume>('volume', (e) => cb(e.payload));
+
+export const getBrightness = (): Promise<number | null> => invoke('get_brightness');
+export const setBrightness = (level: number): Promise<void> => invoke('set_brightness', { level });
+export const onBrightness = (cb: (level: number) => void) => listen<number>('brightness', (e) => cb(e.payload));
+
+export type Toggle = 'wifi' | 'bluetooth' | 'do-not-disturb' | 'night-light';
+export const getToggles = (): Promise<[Toggle, boolean][]> => invoke('get_toggles');
+/** Resolves to the state Windows actually reached. */
+export const setToggle = (toggle: Toggle, on: boolean): Promise<boolean> => invoke('set_toggle', { toggle, on });
+/** Battery percentage, sent when the charger is plugged in. */
+export const onCharging = (cb: (level: number) => void) => listen<number>('charging', (e) => cb(e.payload));

@@ -1,0 +1,251 @@
+mod appbar;
+mod audio;
+mod brightness;
+mod geometry;
+mod keys;
+mod meters;
+mod sheet;
+pub mod taskbar;
+mod toggles;
+mod window_list;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
+use windows::Win32::Foundation::POINT;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromWindow,
+};
+use windows::Win32::System::Power::POWERBROADCAST_SETTING;
+use windows::Win32::System::SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS;
+use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, PBT_APMPOWERSTATUSCHANGE, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow,
+};
+use windows::Win32::UI::WindowsAndMessaging::{PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST};
+use windows::Win32::UI::WindowsAndMessaging::{
+    RegisterWindowMessageW, SWP_NOMOVE, SWP_NOSIZE, WINDOWPOS, WM_DISPLAYCHANGE, WM_ENDSESSION,
+    WM_WINDOWPOSCHANGED,
+};
+use windows::core::w;
+
+use geometry::Monitor;
+use sheet::SheetState;
+use taskbar::{TaskbarApi, TaskbarGuard, Win32Taskbar};
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+/// Last seen charger state, so only plugging in (not every battery tick) pulses.
+static ON_AC: AtomicBool = AtomicBool::new(false);
+static GUARD: Mutex<Option<TaskbarGuard<Win32Taskbar>>> = Mutex::new(None);
+/// Explorer broadcasts this when it (re)creates its taskbar, which also drops every app bar.
+static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
+
+fn monitors(app: &AppHandle) -> Vec<Monitor> {
+    let primary = app.primary_monitor().ok().flatten().map(|m| *m.position());
+    app.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let (p, s) = (m.position(), m.size());
+            Monitor {
+                rect: geometry::Rect {
+                    left: p.x,
+                    top: p.y,
+                    right: p.x + s.width as i32,
+                    bottom: p.y + s.height as i32,
+                },
+                primary: Some(*p) == primary,
+                scale: m.scale_factor(),
+            }
+        })
+        .collect()
+}
+
+/// Put the bar across the top of the primary monitor and (re)claim its space as an app bar.
+fn place_bar(app: &AppHandle) {
+    let Some(bar) = app.get_webview_window("bar") else {
+        return;
+    };
+    let ms = monitors(app);
+    let Some(m) = geometry::primary(&ms) else {
+        return;
+    };
+    let Ok(hwnd) = bar.hwnd() else { return };
+    let want = geometry::bar_rect(m);
+    let got = appbar::register(hwnd, want).unwrap_or(want);
+    let _ = bar.set_size(PhysicalSize::new(got.width() as u32, got.height() as u32));
+    let _ = bar.set_position(PhysicalPosition::new(got.left, got.top));
+    *app.state::<SheetState>().bar.lock().unwrap() = Some((got, m.scale));
+    sheet::place(app);
+}
+
+/// Sees messages Tauri does not surface: display changes (a monitor plugged in, unplugged or
+/// made primary), Explorer restarts, and Windows signing out.
+unsafe extern "system" fn bar_proc(
+    hwnd: HWND,
+    msg: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    let explorer_restarted = TASKBAR_CREATED.get() == Some(&msg);
+    if (msg == WM_DISPLAYCHANGE || explorer_restarted)
+        && let Some(app) = APP.get()
+    {
+        let a = app.clone();
+        // re-place after the message is handled, not inside this window procedure
+        let _ = app.run_on_main_thread(move || {
+            if explorer_restarted {
+                // a stale registration makes Windows grant the space below it; start fresh
+                if let Some(Ok(hwnd)) = a.get_webview_window("bar").map(|b| b.hwnd()) {
+                    appbar::unregister(hwnd);
+                }
+            }
+            place_bar(&a);
+            if explorer_restarted {
+                taskbar::on_taskbar_created(&Win32Taskbar);
+            }
+        });
+    }
+    if msg == WM_WINDOWPOSCHANGED {
+        let pos = unsafe { &*(lp.0 as *const WINDOWPOS) };
+        let moved_or_sized = !pos.flags.contains(SWP_NOMOVE | SWP_NOSIZE);
+        if let (true, Some(app)) = (moved_or_sized, APP.get()) {
+            let a = app.clone();
+            // something else moved the bar (Explorer does after it restarts): take the granted spot back
+            let _ = app.run_on_main_thread(move || {
+                let Some(bar) = a.get_webview_window("bar") else {
+                    return;
+                };
+                let granted = a.state::<SheetState>().bar.lock().unwrap().map(|(r, _)| r);
+                let (Ok(p), Ok(s), Some(r)) = (bar.outer_position(), bar.outer_size(), granted)
+                else {
+                    return;
+                };
+                if (p.x, p.y, s.width as i32, s.height as i32)
+                    != (r.left, r.top, r.width(), r.height())
+                {
+                    place_bar(&a);
+                }
+            });
+        }
+    }
+    if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_POWERSETTINGCHANGE {
+        let s = unsafe { &*(lp.0 as *const POWERBROADCAST_SETTING) };
+        if s.PowerSetting == GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS {
+            let data =
+                unsafe { std::slice::from_raw_parts(s.Data.as_ptr(), s.DataLength as usize) };
+            if let (Some(level), Some(app)) =
+                (brightness::brightness_from_power_setting(data), APP.get())
+                && brightness::report(level)
+            {
+                let _ = app.emit("brightness", level);
+            }
+        }
+    }
+    if msg == appbar::APPBAR_CALLBACK && wp.0 as u32 == ABN_FULLSCREENAPP {
+        let fullscreen = lp.0 != 0;
+        let on_primary = unsafe {
+            MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST)
+                == MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY)
+        };
+        // the app bar stays registered: only the window steps aside
+        let show = if appbar::should_hide(fullscreen, on_primary) {
+            SW_HIDE
+        } else {
+            SW_SHOWNOACTIVATE
+        };
+        unsafe {
+            let _ = ShowWindow(hwnd, show);
+        }
+    }
+    if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_APMPOWERSTATUSCHANGE {
+        let (battery, ac) = meters::power();
+        let was = ON_AC.swap(ac, Ordering::Relaxed);
+        if let (true, Some(level), Some(app)) =
+            (meters::charger_connected(was, ac), battery, APP.get())
+        {
+            let _ = app.emit("charging", level);
+        }
+    }
+    if msg == WM_ENDSESSION && wp.0 != 0 {
+        // signing out or shutting down may skip RunEvent::Exit
+        Win32Taskbar.set_visible(true);
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    taskbar::install_panic_restore();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .manage(SheetState::default())
+        .manage(meters::MeterState::default())
+        .invoke_handler(tauri::generate_handler![
+            sheet::toggle_sheet,
+            sheet::hide_sheet,
+            meters::read_meters,
+            window_list::list_windows,
+            window_list::focus_window,
+            audio::get_volume,
+            audio::set_volume,
+            audio::set_muted,
+            brightness::get_brightness,
+            brightness::set_brightness,
+            toggles::get_toggles,
+            toggles::set_toggle
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let _ = APP.set(handle.clone());
+            // Start with Windows: turned on once, at the first launch of a release build
+            // (a debug build would register target\debug, which needs the Vite dev server).
+            if !cfg!(debug_assertions) {
+                use tauri_plugin_autostart::ManagerExt;
+                let launch = handle.autolaunch();
+                if !launch.is_enabled().unwrap_or(true) {
+                    let _ = launch.enable();
+                }
+            }
+            let _ = TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
+            place_bar(&handle);
+            *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));
+            taskbar::keep_hidden();
+            window_list::watch(&handle);
+            audio::init(&handle);
+            keys::install(&handle);
+            sheet::hide_on_blur(&handle);
+            if let Some(bar) = handle.get_webview_window("bar") {
+                if let Ok(hwnd) = bar.hwnd() {
+                    brightness::init(hwnd);
+                    ON_AC.store(meters::power().1, Ordering::Relaxed);
+                    unsafe {
+                        let _ = SetWindowSubclass(hwnd, Some(bar_proc), 1, 0);
+                    }
+                }
+                let h = handle.clone();
+                bar.on_window_event(move |e| match e {
+                    WindowEvent::ScaleFactorChanged { .. } => place_bar(&h),
+                    // closing the bar (Alt+F4) quits the whole app, so the taskbar comes back
+                    WindowEvent::CloseRequested { .. } => h.exit(0),
+                    _ => {}
+                });
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building stip-ple")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                GUARD.lock().unwrap().take();
+                if let Some(Ok(hwnd)) = app.get_webview_window("bar").map(|b| b.hwnd()) {
+                    appbar::unregister(hwnd);
+                }
+            }
+        });
+}
