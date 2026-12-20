@@ -127,6 +127,22 @@ pub fn read_meters(state: tauri::State<'_, MeterState>) -> Meters {
     }
 }
 
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+pub struct Power {
+    pub battery: Option<f64>,
+    pub charging: bool,
+}
+
+pub fn power_now() -> Power {
+    let (battery, charging) = power();
+    Power { battery, charging }
+}
+
+#[tauri::command]
+pub fn get_power() -> Power {
+    power_now()
+}
+
 /// True only at the moment the charger is plugged in.
 pub fn charger_connected(prev_ac: bool, now_ac: bool) -> bool {
     !prev_ac && now_ac

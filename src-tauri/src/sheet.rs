@@ -48,7 +48,10 @@ pub fn toggle_sheet(app: AppHandle) {
     if should_open(w.is_visible().unwrap_or(false), since) {
         place(&app);
         let _ = w.show();
-        let _ = w.set_focus();
+        // the bar never holds focus, so a plain focus request can be refused
+        if let Ok(h) = w.hwnd() {
+            crate::window_list::force_foreground(h);
+        }
     } else {
         let _ = w.hide();
     }

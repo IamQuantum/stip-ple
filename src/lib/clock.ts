@@ -15,3 +15,8 @@ export function everyMinute(fn: (d: Date) => void): () => void {
   tick();
   return () => clearTimeout(timer);
 }
+
+const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/** The bar's date: `SUN 20 DEC`. */
+export const formatDate = (d: Date): string => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;

@@ -10,6 +10,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 
 const handlers: Record<string, (e: { payload: unknown }) => void> = {};
 const emit = (name: string, payload: unknown) => handlers[name]?.({ payload });
+const timeLayer = () => screen.getByText(formatTime(new Date()));
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
@@ -52,10 +53,10 @@ test('a volume change pulses the Dot with a dot slider', async () => {
   const slider = screen.getByLabelText('Volume 60%');
   expect(slider.querySelectorAll('.d')).toHaveLength(16);
   expect(slider.querySelectorAll('.d.on')).toHaveLength(10);
-  expect(dot).not.toHaveTextContent(formatTime(new Date()));
+  expect(timeLayer()).toHaveAttribute('aria-hidden', 'true');
   await vi.advanceTimersByTimeAsync(2000);
   expect(dot).not.toHaveClass('pulsing');
-  expect(dot).toHaveTextContent(formatTime(new Date()));
+  expect(timeLayer()).not.toHaveAttribute('aria-hidden');
 });
 
 test('muted shows every dot off', async () => {
@@ -84,4 +85,53 @@ test('plugging the charger in pulses a 20-dot ring filled to the battery level',
   const ring = screen.getByLabelText('Charging 64%');
   expect(ring.querySelectorAll('.d')).toHaveLength(20);
   expect(ring.querySelectorAll('.d.on')).toHaveLength(13);
+});
+
+test('a volume Pulse shows the exact level', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('volume', { level: 42, muted: false });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText('42')).toBeInTheDocument();
+  expect(screen.getByText('VOL')).toBeInTheDocument();
+});
+
+test('a muted Pulse says MUTE', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('volume', { level: 42, muted: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText('MUTE')).toBeInTheDocument();
+});
+
+test('a charging Pulse shows the battery level', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('charging', 64);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText('64')).toBeInTheDocument();
+});
+
+test('fast presses keep one Pulse and update the number', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('volume', { level: 42, muted: false });
+  await vi.advanceTimersByTimeAsync(500);
+  emit('volume', { level: 44, muted: false });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getAllByLabelText(/^Volume/)).toHaveLength(1);
+  expect(screen.getByText('44')).toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(screen.getByRole('button')).not.toHaveClass('pulsing');
+});
+
+test('while pulsing the time is hidden from screen readers', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(timeLayer()).not.toHaveAttribute('aria-hidden');
+  emit('brightness', 30);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(timeLayer()).toHaveAttribute('aria-hidden', 'true');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(timeLayer()).not.toHaveAttribute('aria-hidden');
 });

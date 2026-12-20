@@ -9,7 +9,9 @@ export const hideSheet = (): Promise<void> => invoke('hide_sheet');
 export type Meters = { cpu: number; ram: number; battery: number | null; charging: boolean; net_bps: number };
 export const readMeters = (): Promise<Meters> => invoke('read_meters');
 
-export type WinDot = { id: number; title: string; focused: boolean };
+export type WinDot = { id: number; title: string; app: string; focused: boolean };
+/** The window's own icon as a PNG data URL; null when it has none. */
+export const windowIcon = (id: number): Promise<string | null> => invoke('window_icon', { id });
 export const listWindows = (): Promise<WinDot[]> => invoke('list_windows');
 export const focusWindow = (id: number): Promise<void> => invoke('focus_window', { id });
 export const onWindows = (cb: (w: WinDot[]) => void) => listen<WinDot[]>('windows', (e) => cb(e.payload));
@@ -29,3 +31,12 @@ export const getToggles = (): Promise<[Toggle, boolean][]> => invoke('get_toggle
 export const setToggle = (toggle: Toggle, on: boolean): Promise<boolean> => invoke('set_toggle', { toggle, on });
 /** Battery percentage, sent when the charger is plugged in. */
 export const onCharging = (cb: (level: number) => void) => listen<number>('charging', (e) => cb(e.payload));
+
+export type NetKind = 'wifi' | 'ethernet' | 'none';
+export const getNetwork = (): Promise<NetKind> => invoke('get_network');
+export const onNetwork = (cb: (n: NetKind) => void) => listen<NetKind>('network', (e) => cb(e.payload));
+
+/** `charging`: the charger is plugged in. `battery`: null on a PC without one. */
+export type Power = { battery: number | null; charging: boolean };
+export const getPower = (): Promise<Power> => invoke('get_power');
+export const onPower = (cb: (p: Power) => void) => listen<Power>('power', (e) => cb(e.payload));

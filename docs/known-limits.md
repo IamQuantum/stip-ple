@@ -7,3 +7,7 @@ The volume keys arrive as ordinary key presses, so stip·ple takes them and the 
 ## Brightness on external monitors
 
 Brightness is read and set through WMI (`root\WMI`), which only covers built-in laptop panels. On an external monitor or a desktop PC the brightness slider is hidden and no brightness Pulse shows.
+
+## Window icons
+
+The left of the bar draws each window's own icon in one colour, using the icon's shape (its transparency) as a stencil. Icons that are a solid tile (more than 60% of their canvas, like Terminal or Claude) use the symbol drawn on the tile instead. A solid shape with nothing drawn on it stays a plain silhouette (KDE Connect's phone shows as a bar). Store (UWP) apps can show the generic window glyph, because their windows belong to `ApplicationFrameHost` rather than to the app. App names come from each program's file description; a program without one shows its file name (for example `kdeconnect-app`).

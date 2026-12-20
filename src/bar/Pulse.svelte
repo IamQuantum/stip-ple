@@ -7,18 +7,19 @@
 
   const muted = $derived('muted' in pulse && !!pulse.muted);
   const name = $derived(pulse.kind === 'volume' ? 'Volume' : pulse.kind === 'brightness' ? 'Brightness' : 'Charging');
+  const short = $derived(pulse.kind === 'volume' ? 'VOL' : pulse.kind === 'brightness' ? 'BRI' : 'CHG');
   const label = $derived(muted ? `${name} muted` : `${name} ${Math.round(pulse.level)}%`);
   const row = $derived(dotRow(16, muted ? 0 : dotsForPercent(pulse.level, 16)));
 </script>
 
 <span class="pulse" aria-label={label}>
-  <span class="name">{name.toUpperCase()}</span>
+  <span class="name">{short}</span>
   {#if pulse.kind === 'charging'}
     <ChargeRing level={pulse.level} />
-    <span class="name">{Math.round(pulse.level)}%</span>
   {:else}
     <span class="row">{#each row as d}<span class="d {d}"></span>{/each}</span>
   {/if}
+  <span class="dots value">{muted ? 'MUTE' : Math.round(pulse.level)}</span>
 </span>
 
 <style>
@@ -44,5 +45,9 @@
   }
   .d.on {
     background: var(--ink-text);
+  }
+  .value {
+    font-weight: 900;
+    font-size: 20px;
   }
 </style>
