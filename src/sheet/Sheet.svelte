@@ -1,0 +1,142 @@
+<script lang="ts">
+  import { hideSheet, type TabId } from '../lib/ipc';
+  import { DEFAULT_INK } from '../lib/inks';
+  import ClockTile from '../tiles/ClockTile.svelte';
+  import CalendarTile from '../tiles/CalendarTile.svelte';
+  import PlaceholderTile from '../tiles/PlaceholderTile.svelte';
+
+  const TABS: [TabId, string][] = [
+    ['home', 'Home'],
+    ['phone', 'Phone'],
+    ['notes', 'Notes'],
+    ['claude', 'Claude'],
+  ];
+
+  let tab = $state<TabId>('home');
+
+  const onkeydown = (e: KeyboardEvent) => e.key === 'Escape' && hideSheet();
+  // the window is larger than the panel; a click on the empty part closes it like a click outside
+  const onbackdrop = (e: MouseEvent) => e.target === e.currentTarget && hideSheet();
+</script>
+
+<svelte:window {onkeydown} />
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="backdrop" onclick={onbackdrop}>
+  <div class="sheet">
+    <div class="head">
+      <div class="tabs" role="tablist">
+        {#each TABS as [id, name]}
+          <button role="tab" aria-selected={tab === id ? 'true' : 'false'} class={{ sel: tab === id }} onclick={() => (tab = id)}>
+            {name}
+          </button>
+        {/each}
+      </div>
+      <span class="label">{DEFAULT_INK.toUpperCase()} INK</span>
+    </div>
+
+    <div class="grid" role="tabpanel">
+      {#if tab === 'home'}
+        <ClockTile />
+        <PlaceholderTile title="Weather" />
+        <CalendarTile />
+        <PlaceholderTile title="Now playing" span={2} />
+        <PlaceholderTile title="System" />
+        <PlaceholderTile title="Toggles" />
+      {:else if tab === 'phone'}
+        <PlaceholderTile title="Phone" tall />
+        <PlaceholderTile title="Notifications" span={2} tall />
+        <PlaceholderTile title="Actions" tall />
+      {:else if tab === 'notes'}
+        <PlaceholderTile title="To-do" span={2} tall />
+        <PlaceholderTile title="Quick note" tall />
+        <PlaceholderTile title="Clipboard" tall />
+      {:else}
+        <PlaceholderTile title="Claude" span={4} tall />
+      {/if}
+    </div>
+
+    <section class="tile ask">
+      <span class="dots star" aria-hidden="true">✳</span>
+      <input aria-label="Ask Claude" placeholder="Ask Claude…" disabled />
+      <span class="seek">ALT + SPACE · SEEK</span>
+    </section>
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    height: 100vh;
+  }
+  .sheet {
+    box-sizing: border-box;
+    padding: 16px;
+    background: var(--ink-panel);
+    border: 1px solid var(--ink-border);
+    border-radius: 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background: var(--ink-card);
+    border-radius: 24px;
+  }
+  .tabs button {
+    height: 40px;
+    padding: 0 20px;
+    border: none;
+    border-radius: 20px;
+    background: transparent;
+    color: var(--ink-sub);
+    font: 500 13px 'Inter', sans-serif;
+    cursor: pointer;
+  }
+  .tabs button.sel {
+    background: var(--ink-text);
+    color: var(--ink-card);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .ask {
+    padding: 8px 8px 8px 22px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .star {
+    font-weight: 900;
+    font-size: 20px;
+    color: var(--ink-accent);
+  }
+  .ask input {
+    flex: 1;
+    height: 48px;
+    background: none;
+    border: none;
+    color: var(--ink-text);
+    font: 15px 'Inter', sans-serif;
+  }
+  .seek {
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 22px;
+    background: var(--ink-chip);
+    color: var(--ink-sub);
+    display: flex;
+    align-items: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+  }
+</style>
