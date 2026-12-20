@@ -66,3 +66,12 @@ test('muted shows every dot off', async () => {
   const slider = screen.getByLabelText('Volume muted');
   expect(slider.querySelectorAll('.d.on')).toHaveLength(0);
 });
+
+test('a brightness change pulses the Dot', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('brightness', 72);
+  await vi.advanceTimersByTimeAsync(0);
+  const slider = screen.getByLabelText('Brightness 72%');
+  expect(slider.querySelectorAll('.d.on')).toHaveLength(12);
+});

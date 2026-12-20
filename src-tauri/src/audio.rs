@@ -75,15 +75,16 @@ impl IMMNotificationClient_Impl for DeviceChanged_Impl {
         role: ERole,
         _: &PCWSTR,
     ) -> windows::core::Result<()> {
-        if flow == eRender && role == eMultimedia {
-            if let Some(app) = APP.get() {
-                // headphones plugged in: follow the new default device, on the main thread
-                let a = app.clone();
-                let _ = app.run_on_main_thread(move || {
-                    bind();
-                    let _ = a.emit("volume", get_volume());
-                });
-            }
+        if flow == eRender
+            && role == eMultimedia
+            && let Some(app) = APP.get()
+        {
+            // headphones plugged in: follow the new default device, on the main thread
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                bind();
+                let _ = a.emit("volume", get_volume());
+            });
         }
         Ok(())
     }

@@ -18,3 +18,7 @@ export type Volume = { level: number; muted: boolean };
 export const getVolume = (): Promise<Volume> => invoke('get_volume');
 export const setVolume = (level: number): Promise<void> => invoke('set_volume', { level });
 export const onVolume = (cb: (v: Volume) => void) => listen<Volume>('volume', (e) => cb(e.payload));
+
+export const getBrightness = (): Promise<number | null> => invoke('get_brightness');
+export const setBrightness = (level: number): Promise<void> => invoke('set_brightness', { level });
+export const onBrightness = (cb: (level: number) => void) => listen<number>('brightness', (e) => cb(e.payload));

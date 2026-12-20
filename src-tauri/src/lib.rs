@@ -1,5 +1,6 @@
 mod appbar;
 mod audio;
+mod brightness;
 mod geometry;
 mod keys;
 mod meters;
@@ -8,9 +9,13 @@ pub mod taskbar;
 mod window_list;
 
 use std::sync::{Mutex, OnceLock};
+use tauri::Emitter;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::Power::POWERBROADCAST_SETTING;
+use windows::Win32::System::SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::WindowsAndMessaging::{PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST};
 use windows::Win32::UI::WindowsAndMessaging::{
     RegisterWindowMessageW, SWP_NOMOVE, SWP_NOSIZE, WINDOWPOS, WM_DISPLAYCHANGE, WM_ENDSESSION,
     WM_WINDOWPOSCHANGED,
@@ -117,6 +122,19 @@ unsafe extern "system" fn bar_proc(
             });
         }
     }
+    if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_POWERSETTINGCHANGE {
+        let s = unsafe { &*(lp.0 as *const POWERBROADCAST_SETTING) };
+        if s.PowerSetting == GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS {
+            let data =
+                unsafe { std::slice::from_raw_parts(s.Data.as_ptr(), s.DataLength as usize) };
+            if let (Some(level), Some(app)) =
+                (brightness::brightness_from_power_setting(data), APP.get())
+                && brightness::report(level)
+            {
+                let _ = app.emit("brightness", level);
+            }
+        }
+    }
     if msg == WM_ENDSESSION && wp.0 != 0 {
         // signing out or shutting down may skip RunEvent::Exit
         Win32Taskbar.set_visible(true);
@@ -139,7 +157,9 @@ pub fn run() {
             window_list::focus_window,
             audio::get_volume,
             audio::set_volume,
-            audio::set_muted
+            audio::set_muted,
+            brightness::get_brightness,
+            brightness::set_brightness
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -163,6 +183,7 @@ pub fn run() {
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {
+                    brightness::init(hwnd);
                     unsafe {
                         let _ = SetWindowSubclass(hwnd, Some(bar_proc), 1, 0);
                     }
