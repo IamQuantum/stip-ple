@@ -127,9 +127,22 @@ pub fn read_meters(state: tauri::State<'_, MeterState>) -> Meters {
     }
 }
 
+/// True only at the moment the charger is plugged in.
+pub fn charger_connected(prev_ac: bool, now_ac: bool) -> bool {
+    !prev_ac && now_ac
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charger_connected_only_on_plug_in() {
+        assert!(charger_connected(false, true));
+        assert!(!charger_connected(true, true));
+        assert!(!charger_connected(true, false));
+        assert!(!charger_connected(false, false));
+    }
 
     #[test]
     fn cpu_is_busy_share_of_elapsed_time() {

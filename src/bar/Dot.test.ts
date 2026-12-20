@@ -75,3 +75,13 @@ test('a brightness change pulses the Dot', async () => {
   const slider = screen.getByLabelText('Brightness 72%');
   expect(slider.querySelectorAll('.d.on')).toHaveLength(12);
 });
+
+test('plugging the charger in pulses a 20-dot ring filled to the battery level', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('charging', 64);
+  await vi.advanceTimersByTimeAsync(600);
+  const ring = screen.getByLabelText('Charging 64%');
+  expect(ring.querySelectorAll('.d')).toHaveLength(20);
+  expect(ring.querySelectorAll('.d.on')).toHaveLength(13);
+});

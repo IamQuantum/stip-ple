@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Pulse } from '../lib/pulse';
   import { dotRow, dotsForPercent } from '../lib/dots';
+  import ChargeRing from './ChargeRing.svelte';
 
   let { pulse }: { pulse: Pulse } = $props();
 
@@ -12,7 +13,12 @@
 
 <span class="pulse" aria-label={label}>
   <span class="name">{name.toUpperCase()}</span>
-  <span class="row">{#each row as d}<span class="d {d}"></span>{/each}</span>
+  {#if pulse.kind === 'charging'}
+    <ChargeRing level={pulse.level} />
+    <span class="name">{Math.round(pulse.level)}%</span>
+  {:else}
+    <span class="row">{#each row as d}<span class="d {d}"></span>{/each}</span>
+  {/if}
 </span>
 
 <style>

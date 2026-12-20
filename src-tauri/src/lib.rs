@@ -9,13 +9,22 @@ pub mod taskbar;
 mod toggles;
 mod window_list;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::Emitter;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
+use windows::Win32::Foundation::POINT;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromWindow,
+};
 use windows::Win32::System::Power::POWERBROADCAST_SETTING;
 use windows::Win32::System::SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS;
+use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, PBT_APMPOWERSTATUSCHANGE, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow,
+};
 use windows::Win32::UI::WindowsAndMessaging::{PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST};
 use windows::Win32::UI::WindowsAndMessaging::{
     RegisterWindowMessageW, SWP_NOMOVE, SWP_NOSIZE, WINDOWPOS, WM_DISPLAYCHANGE, WM_ENDSESSION,
@@ -28,6 +37,8 @@ use sheet::SheetState;
 use taskbar::{TaskbarApi, TaskbarGuard, Win32Taskbar};
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
+/// Last seen charger state, so only plugging in (not every battery tick) pulses.
+static ON_AC: AtomicBool = AtomicBool::new(false);
 static GUARD: Mutex<Option<TaskbarGuard<Win32Taskbar>>> = Mutex::new(None);
 /// Explorer broadcasts this when it (re)creates its taskbar, which also drops every app bar.
 static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
@@ -136,6 +147,31 @@ unsafe extern "system" fn bar_proc(
             }
         }
     }
+    if msg == appbar::APPBAR_CALLBACK && wp.0 as u32 == ABN_FULLSCREENAPP {
+        let fullscreen = lp.0 != 0;
+        let on_primary = unsafe {
+            MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST)
+                == MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY)
+        };
+        // the app bar stays registered: only the window steps aside
+        let show = if appbar::should_hide(fullscreen, on_primary) {
+            SW_HIDE
+        } else {
+            SW_SHOWNOACTIVATE
+        };
+        unsafe {
+            let _ = ShowWindow(hwnd, show);
+        }
+    }
+    if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_APMPOWERSTATUSCHANGE {
+        let (battery, ac) = meters::power();
+        let was = ON_AC.swap(ac, Ordering::Relaxed);
+        if let (true, Some(level), Some(app)) =
+            (meters::charger_connected(was, ac), battery, APP.get())
+        {
+            let _ = app.emit("charging", level);
+        }
+    }
     if msg == WM_ENDSESSION && wp.0 != 0 {
         // signing out or shutting down may skip RunEvent::Exit
         Win32Taskbar.set_visible(true);
@@ -187,6 +223,7 @@ pub fn run() {
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {
                     brightness::init(hwnd);
+                    ON_AC.store(meters::power().1, Ordering::Relaxed);
                     unsafe {
                         let _ = SetWindowSubclass(hwnd, Some(bar_proc), 1, 0);
                     }

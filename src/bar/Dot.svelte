@@ -1,6 +1,6 @@
 <script lang="ts">
   import { everyMinute, formatTime } from '../lib/clock';
-  import { onBrightness, onVolume, toggleSheet } from '../lib/ipc';
+  import { onBrightness, onCharging, onVolume, toggleSheet } from '../lib/ipc';
   import { createPulse, type Pulse } from '../lib/pulse';
   import PulseView from './Pulse.svelte';
 
@@ -14,6 +14,7 @@
     const offs = [
       onVolume((v) => pulses.show({ kind: 'volume', level: v.level, muted: v.muted })),
       onBrightness((level) => pulses.show({ kind: 'brightness', level })),
+      onCharging((level) => pulses.show({ kind: 'charging', level })),
     ];
     return () => offs.forEach((off) => off.then((f) => f()));
   });

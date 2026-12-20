@@ -27,3 +27,5 @@ export type Toggle = 'wifi' | 'bluetooth' | 'do-not-disturb' | 'night-light';
 export const getToggles = (): Promise<[Toggle, boolean][]> => invoke('get_toggles');
 /** Resolves to the state Windows actually reached. */
 export const setToggle = (toggle: Toggle, on: boolean): Promise<boolean> => invoke('set_toggle', { toggle, on });
+/** Battery percentage, sent when the charger is plugged in. */
+export const onCharging = (cb: (level: number) => void) => listen<number>('charging', (e) => cb(e.payload));
