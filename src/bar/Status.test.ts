@@ -1,5 +1,5 @@
 import { test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, fireEvent } from '@testing-library/svelte';
 import { invoke } from '@tauri-apps/api/core';
 import Status from './Status.svelte';
 
@@ -59,4 +59,11 @@ test('ethernet has its own glyph', async () => {
   handlers.get('network')!({ payload: 'ethernet' });
   await settle();
   expect(screen.getByLabelText('Ethernet')).toBeInTheDocument();
+});
+
+test('the arrow toggles the tray', async () => {
+  render(Status);
+  await settle();
+  await fireEvent.click(screen.getByRole('button', { name: 'Show background apps' }));
+  expect(invoke).toHaveBeenCalledWith('toggle_tray');
 });

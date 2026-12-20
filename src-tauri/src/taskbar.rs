@@ -7,10 +7,8 @@ use windows::Win32::UI::Shell::{
     ABM_GETSTATE, ABM_SETSTATE, ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_SHOW, FindWindowW, OBJID_WINDOW, SW_HIDE, SW_SHOW, ShowWindow,
-    WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_SHOW, OBJID_WINDOW, SW_HIDE, SW_SHOW, ShowWindow, WINEVENT_OUTOFCONTEXT,
 };
-use windows::core::w;
 
 pub trait TaskbarApi {
     fn set_visible(&self, visible: bool);
@@ -28,7 +26,7 @@ static WANT_HIDDEN: AtomicBool = AtomicBool::new(false);
 impl TaskbarApi for Win32Taskbar {
     fn set_visible(&self, visible: bool) {
         unsafe {
-            let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), None) else {
+            let Some(tray) = crate::tray_host::explorer_tray() else {
                 return;
             };
             let mut abd = APPBARDATA {
@@ -54,6 +52,7 @@ impl TaskbarApi for Win32Taskbar {
                 abd.lParam = LPARAM(ABS_AUTOHIDE as isize);
                 SHAppBarMessage(ABM_SETSTATE, &mut abd);
                 let _ = ShowWindow(tray, SW_HIDE);
+                crate::tray_host::raise();
             }
         }
     }
@@ -72,8 +71,10 @@ unsafe extern "system" fn on_show(
         return;
     }
     unsafe {
-        if FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|tray| tray == hwnd) {
+        if crate::tray_host::explorer_tray() == Some(hwnd) {
             let _ = ShowWindow(hwnd, SW_HIDE);
+            // showing put Explorer's tray back in front of ours: apps must keep finding ours
+            crate::tray_host::raise();
         }
     }
 }

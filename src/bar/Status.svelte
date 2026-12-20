@@ -1,15 +1,16 @@
 <script lang="ts">
   import { everyMinute, formatDate } from '../lib/clock';
-  import { getNetwork, getPower, onNetwork, onPower, type NetKind, type Power } from '../lib/ipc';
+  import { getNetwork, getPower, onNetwork, onPower, onTrayOpen, toggleTray, type NetKind, type Power } from '../lib/ipc';
 
   let net = $state<NetKind>('none');
   let power = $state<Power | null>(null);
   let date = $state(formatDate(new Date()));
+  let trayOpen = $state(false);
 
   $effect(() => {
     getNetwork().then((n) => (net = n));
     getPower().then((p) => (power = p));
-    const offs = [onNetwork((n) => (net = n)), onPower((p) => (power = p))];
+    const offs = [onNetwork((n) => (net = n)), onPower((p) => (power = p)), onTrayOpen((o) => (trayOpen = o))];
     return () => offs.forEach((off) => off.then((f) => f()));
   });
   $effect(() => everyMinute((d) => (date = formatDate(d))));
@@ -18,6 +19,11 @@
 </script>
 
 <div class="status">
+  <button class="arrow" aria-label="Show background apps" aria-expanded={trayOpen} onclick={toggleTray}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={trayOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} />
+    </svg>
+  </button>
   <span class="net" role="img" aria-label={NET_LABEL[net]}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       {#if net === 'wifi'}
@@ -48,6 +54,24 @@
   }
   .net {
     display: flex;
+  }
+  .arrow {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 13px;
+    background: transparent;
+    color: var(--ink-text);
+    cursor: pointer;
+  }
+  .arrow:hover,
+  .arrow:focus-visible,
+  .arrow[aria-expanded='true'] {
+    background: var(--ink-chip);
+    outline: none;
   }
   .label {
     color: var(--ink-quiet);
