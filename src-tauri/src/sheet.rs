@@ -1,8 +1,11 @@
 //! The Sheet window: shown under the Dot, hidden on Esc or when it loses focus.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
+};
 
 use crate::geometry::{self, Rect};
 
@@ -14,18 +17,55 @@ const BLUR_GRACE: Duration = Duration::from_millis(300);
 pub struct SheetState {
     /// The bar rect Windows granted and the primary monitor's scale.
     pub bar: Mutex<Option<(Rect, f64)>>,
-    blur_hidden_at: Mutex<Option<Instant>>,
+    /// When the window last hid because it lost focus, and whether it showed the flyout then.
+    blur_hidden_at: Mutex<Option<(Instant, bool)>>,
 }
 
 pub fn should_open(visible: bool, since_blur_hide: Option<Duration>) -> bool {
     !visible && since_blur_hide.is_none_or(|d| d > BLUR_GRACE)
 }
 
-fn window(app: &AppHandle) -> Option<WebviewWindow> {
+/// Whether the window currently shows the Background apps flyout instead of the Sheet
+/// (one window serves both: a second WebView costs about 24 MB).
+static TRAY_MODE: AtomicBool = AtomicBool::new(false);
+
+pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("sheet")
 }
 
+pub fn tray_mode() -> bool {
+    TRAY_MODE.load(Ordering::SeqCst)
+}
+
+/// Switches what the window shows and tells the bar whether the flyout is open.
+pub fn set_mode(app: &AppHandle, tray: bool) {
+    TRAY_MODE.store(tray, Ordering::SeqCst);
+    let _ = app.emit("panel-mode", if tray { "tray" } else { "sheet" });
+    let _ = app.emit("tray-open", tray);
+}
+
+/// How long ago the window hid because it lost focus while showing `tray` (the flyout) or the
+/// Sheet. Closing one by clicking the other's button must still open the other.
+pub fn since_blur_hide(app: &AppHandle, tray: bool) -> Option<Duration> {
+    app.state::<SheetState>()
+        .blur_hidden_at
+        .lock()
+        .unwrap()
+        .filter(|(_, was_tray)| *was_tray == tray)
+        .map(|(t, _)| t.elapsed())
+}
+
+pub fn hide(app: &AppHandle, w: &WebviewWindow) {
+    let _ = w.hide();
+    if tray_mode() {
+        let _ = app.emit("tray-open", false);
+    }
+}
+
 pub fn place(app: &AppHandle) {
+    if tray_mode() {
+        return; // the flyout is placed by tray_window
+    }
     let (Some(w), Some((bar, scale))) =
         (window(app), *app.state::<SheetState>().bar.lock().unwrap())
     else {
@@ -39,13 +79,10 @@ pub fn place(app: &AppHandle) {
 #[tauri::command]
 pub fn toggle_sheet(app: AppHandle) {
     let Some(w) = window(&app) else { return };
-    let since = app
-        .state::<SheetState>()
-        .blur_hidden_at
-        .lock()
-        .unwrap()
-        .map(|t| t.elapsed());
-    if should_open(w.is_visible().unwrap_or(false), since) {
+    let visible = w.is_visible().unwrap_or(false);
+    // open on the flyout: switch straight to the Sheet
+    if (visible && tray_mode()) || should_open(visible, since_blur_hide(&app, false)) {
+        set_mode(&app, false);
         place(&app);
         let _ = w.show();
         // the bar never holds focus, so a plain focus request can be refused
@@ -53,14 +90,14 @@ pub fn toggle_sheet(app: AppHandle) {
             crate::window_list::force_foreground(h);
         }
     } else {
-        let _ = w.hide();
+        hide(&app, &w);
     }
 }
 
 #[tauri::command]
 pub fn hide_sheet(app: AppHandle) {
     if let Some(w) = window(&app) {
-        let _ = w.hide();
+        hide(&app, &w);
     }
 }
 
@@ -73,8 +110,9 @@ pub fn hide_on_blur(app: &AppHandle) {
             && let Some(w) = window(&handle)
             && w.is_visible().unwrap_or(false)
         {
-            *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() = Some(Instant::now());
-            let _ = w.hide();
+            *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() =
+                Some((Instant::now(), tray_mode()));
+            hide(&handle, &w);
         }
     });
 }

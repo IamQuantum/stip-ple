@@ -40,3 +40,16 @@ export const onNetwork = (cb: (n: NetKind) => void) => listen<NetKind>('network'
 export type Power = { battery: number | null; charging: boolean };
 export const getPower = (): Promise<Power> => invoke('get_power');
 export const onPower = (cb: (p: Power) => void) => listen<Power>('power', (e) => cb(e.payload));
+
+/** One tray icon in the Background apps flyout; `icon` is a PNG data URL. */
+export type TrayItem = { id: string; tip: string; icon: string | null };
+export type TrayButton = 'left' | 'right' | 'double';
+export const trayIcons = (): Promise<TrayItem[]> => invoke('tray_icons');
+export const onTray = (cb: (items: TrayItem[]) => void) => listen<TrayItem[]>('tray', (e) => cb(e.payload));
+export const trayClick = (id: string, button: TrayButton): Promise<void> => invoke('tray_click', { id, button });
+export const toggleTray = (): Promise<void> => invoke('toggle_tray');
+export const hideTray = (): Promise<void> => invoke('hide_tray');
+export const onTrayOpen = (cb: (open: boolean) => void) => listen<boolean>('tray-open', (e) => cb(e.payload));
+/** What the Sheet's window shows: the Sheet itself, or the Background apps flyout. */
+export type PanelMode = 'sheet' | 'tray';
+export const onPanelMode = (cb: (m: PanelMode) => void) => listen<PanelMode>('panel-mode', (e) => cb(e.payload));

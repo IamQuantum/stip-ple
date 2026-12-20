@@ -56,9 +56,42 @@ pub fn sheet_rect(bar: &Rect, scale: f64) -> Rect {
     }
 }
 
+/// The Background apps flyout: right-aligned under the bar's right edge, 4 icons per row.
+pub fn tray_rect(bar: &Rect, scale: f64, count: usize) -> Rect {
+    let rows = count.div_ceil(4).max(1) as f64;
+    let right = bar.right - px(8.0, scale);
+    let top = bar.bottom + px(4.0, scale);
+    Rect {
+        left: right - px(240.0, scale),
+        top,
+        right,
+        bottom: top + px((24.0 + rows * 48.0).min(320.0), scale),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_rect_sits_under_the_right_edge() {
+        let bar = Rect {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 44,
+        };
+        let r = tray_rect(&bar, 1.0, 6);
+        assert_eq!(
+            (r.right, r.top, r.width(), r.height()),
+            (2552, 48, 240, 24 + 2 * 48)
+        );
+        // scales with the display, and never taller than 320
+        let r = tray_rect(&bar, 1.5, 40);
+        assert_eq!((r.width(), r.height()), (360, 480));
+        // no icons still leaves room for "No background apps"
+        assert_eq!(tray_rect(&bar, 1.0, 0).height(), 72);
+    }
 
     fn mon(left: i32, width: i32, height: i32, scale: f64, primary: bool) -> Monitor {
         Monitor {

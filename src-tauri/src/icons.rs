@@ -219,6 +219,15 @@ fn header(width: i32, height: i32, bits: u16) -> BITMAPINFOHEADER {
 }
 
 fn png_url(icon: HICON) -> Option<String> {
+    png_url_with(icon, true)
+}
+
+/// The icon in its own colours (tray icons: a VPN's colour is its state).
+pub fn png_url_colour(icon: HICON) -> Option<String> {
+    png_url_with(icon, false)
+}
+
+fn png_url_with(icon: HICON, one_colour: bool) -> Option<String> {
     let mut info = ICONINFO::default();
     unsafe { GetIconInfo(icon, &mut info) }.ok()?;
     let (color, mask) = (info.hbmColor, info.hbmMask);
@@ -284,7 +293,9 @@ fn png_url(icon: HICON) -> Option<String> {
             w as u32,
             h as u32,
         );
-        stencil(&mut rgba, w as u32, h as u32);
+        if one_colour {
+            stencil(&mut rgba, w as u32, h as u32);
+        }
         let mut out = Vec::new();
         let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
         enc.set_color(png::ColorType::Rgba);

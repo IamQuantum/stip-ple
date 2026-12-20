@@ -9,6 +9,9 @@ mod network;
 mod sheet;
 pub mod taskbar;
 mod toggles;
+mod tray_data;
+mod tray_host;
+mod tray_window;
 mod window_list;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -209,7 +212,11 @@ pub fn run() {
             toggles::set_toggle,
             icons::window_icon,
             network::get_network,
-            meters::get_power
+            meters::get_power,
+            tray_host::tray_icons,
+            tray_host::tray_click,
+            tray_window::toggle_tray,
+            tray_window::hide_tray
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -227,6 +234,7 @@ pub fn run() {
             place_bar(&handle);
             *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));
             taskbar::keep_hidden();
+            tray_host::start(&handle);
             window_list::watch(&handle);
             audio::init(&handle);
             keys::install(&handle);
