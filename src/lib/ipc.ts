@@ -22,3 +22,8 @@ export const onVolume = (cb: (v: Volume) => void) => listen<Volume>('volume', (e
 export const getBrightness = (): Promise<number | null> => invoke('get_brightness');
 export const setBrightness = (level: number): Promise<void> => invoke('set_brightness', { level });
 export const onBrightness = (cb: (level: number) => void) => listen<number>('brightness', (e) => cb(e.payload));
+
+export type Toggle = 'wifi' | 'bluetooth' | 'do-not-disturb' | 'night-light';
+export const getToggles = (): Promise<[Toggle, boolean][]> => invoke('get_toggles');
+/** Resolves to the state Windows actually reached. */
+export const setToggle = (toggle: Toggle, on: boolean): Promise<boolean> => invoke('set_toggle', { toggle, on });

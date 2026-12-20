@@ -6,6 +6,7 @@ mod keys;
 mod meters;
 mod sheet;
 pub mod taskbar;
+mod toggles;
 mod window_list;
 
 use std::sync::{Mutex, OnceLock};
@@ -159,7 +160,9 @@ pub fn run() {
             audio::set_volume,
             audio::set_muted,
             brightness::get_brightness,
-            brightness::set_brightness
+            brightness::set_brightness,
+            toggles::get_toggles,
+            toggles::set_toggle
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -5,6 +5,7 @@
   import CalendarTile from '../tiles/CalendarTile.svelte';
   import PlaceholderTile from '../tiles/PlaceholderTile.svelte';
   import SystemTile from '../tiles/SystemTile.svelte';
+  import TogglesTile from '../tiles/TogglesTile.svelte';
 
   const TABS: [TabId, string][] = [
     ['home', 'Home'],
@@ -43,7 +44,7 @@
         <CalendarTile />
         <PlaceholderTile title="Now playing" span={2} />
         <SystemTile />
-        <PlaceholderTile title="Toggles" />
+        <TogglesTile />
       {:else if tab === 'phone'}
         <PlaceholderTile title="Phone" tall />
         <PlaceholderTile title="Notifications" span={2} tall />
