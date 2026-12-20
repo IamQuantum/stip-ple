@@ -12,9 +12,34 @@
   "app": {
     "windows": [
       {
+        "label": "bar",
         "title": "stip·ple",
-        "width": 800,
-        "height": 600
+        "url": "index.html",
+        "width": 1920,
+        "height": 44,
+        "x": 0,
+        "y": 0,
+        "focus": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false
+      },
+      {
+        "label": "sheet",
+        "title": "stip·ple sheet",
+        "url": "sheet.html",
+        "width": 1040,
+        "height": 640,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false
       }
     ],
     "security": {
