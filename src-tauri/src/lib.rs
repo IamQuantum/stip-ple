@@ -124,6 +124,7 @@ unsafe extern "system" fn bar_proc(
 pub fn run() {
     taskbar::install_panic_restore();
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(SheetState::default())
         .invoke_handler(tauri::generate_handler![
             sheet::toggle_sheet,
@@ -132,6 +133,15 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
+            // Start with Windows: turned on once, at the first launch of a release build
+            // (a debug build would register target\debug, which needs the Vite dev server).
+            if !cfg!(debug_assertions) {
+                use tauri_plugin_autostart::ManagerExt;
+                let launch = handle.autolaunch();
+                if !launch.is_enabled().unwrap_or(true) {
+                    let _ = launch.enable();
+                }
+            }
             let _ = TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
             place_bar(&handle);
             *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));

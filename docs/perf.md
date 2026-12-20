@@ -1,0 +1,24 @@
+# stip·ple performance
+
+Target (from the design): about 80 MB of RAM and near-zero CPU when idle.
+
+## How it is measured
+
+Release build, Sheet closed, 60 seconds idle, then a 30-second CPU sample. Memory is summed over `stip-ple.exe` and every WebView2 process it started (walked by parent process id). Private bytes are the honest number; working set counts shared WebView2 pages once per process and overstates.
+
+## Results
+
+| Date | Build | Processes | Private | Working set | CPU over 30 s idle |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-20 | Milestone 1, Tauri default WebView2 flags | 8 | 217 MB | 419 MB | 0.02 s |
+| 2026-12-20 | Milestone 1, `--disable-gpu --renderer-process-limit=1` | 7 | 119 MB | 381 MB | 0.05 s |
+
+Machine: ASUS ROG Strix G16, Windows 11 26H2 (26300), 2560×1600 at 150%.
+
+CPU meets the target. Memory is over it: about 119 MB private after the flags. The bar and the Sheet are two WebView2 windows, and WebView2's browser, GPU and utility processes cost most of it.
+
+## Ideas not tried yet
+
+- Create the Sheet's webview on first open and destroy it some time after it closes.
+- Set WebView2's memory usage target to low (`ICoreWebView2_19.MemoryUsageTargetLevel`) while the Sheet is hidden.
+- Draw the bar natively and keep WebView2 only for the Sheet.
