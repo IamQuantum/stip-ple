@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stip·ple — final mix</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Doto:ROND,wght@0..100,100..900&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 960px; box-sizing: border-box; position: relative; font-family: Inter, sans-serif; font-variation-settings: 'ROND' 100; color: {{t.text}}; background-color: {{t.page}}; background-image: radial-gradient({{t.dot}} 1px, transparent 1.2px); background-size: 14px 14px; overflow: hidden">
+
+  <div style="position: absolute; top: 12px; left: 50%; transform: translateX(-50%); height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 6px 0 16px; background: {{t.panel}}; border: 1px solid {{t.border}}; border-radius: 20px; white-space: nowrap">
+    <span style="font-family: Doto, monospace; font-weight: 900; font-size: 20px">10:42</span>
+    <span style="width: 1px; height: 16px; background: {{t.border}}"></span>
+    <span style="width: 7px; height: 7px; border-radius: 50%; background: {{t.accent}}"></span>
+    <span style="font-family: Space Mono, monospace; font-size: 12px; color: {{t.sub}}">Kesariya</span>
+    <span style="width: 1px; height: 16px; background: {{t.border}}"></span>
+    <span style="display: flex; gap: 4px" aria-label="3 apps with unread notifications"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{t.accent}}"></span><span style="width: 6px; height: 6px; border-radius: 50%; background: {{t.text}}"></span><span style="width: 6px; height: 6px; border-radius: 50%; background: {{t.text}}"></span></span>
+    <span style="font-family: Space Mono, monospace; font-size: 12px; color: {{t.sub}}">18° HAZE</span>
+    <span style="height: 28px; padding: 0 10px; border-radius: 14px; background: {{t.card}}; display: flex; align-items: center; gap: 3px"><sc-for list="{{bat}}" as="d" hint-placeholder-count="5"><span style="width: 4px; height: 10px; border-radius: 2px; background: {{d.c}}"></span></sc-for></span>
+  </div>
+
+  <div style="position: absolute; top: 68px; left: 50%; transform: translateX(-50%); width: 1040px; box-sizing: border-box; padding: 16px; background: {{t.panel}}; border: 1px solid {{t.border}}; border-radius: 36px; display: flex; flex-direction: column; gap: 12px">
+
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <div style="display: flex; gap: 4px; padding: 4px; background: {{t.card}}; border-radius: 24px" role="tablist">
+        <sc-for list="{{tabs}}" as="tb" hint-placeholder-count="4">
+          <button role="tab" aria-selected="{{tb.sel}}" onClick="{{tb.pick}}" style="height: 40px; padding: 0 20px; border: none; border-radius: 20px; background: {{tb.bg}}; color: {{tb.fg}}; font: 500 13px Inter, sans-serif; cursor: pointer">{{tb.name}}</button>
+        </sc-for>
+      </div>
+      <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">{{inkLabel}}</span>
+    </div>
+
+    <sc-if value="{{isHome}}" hint-placeholder-val="{{ true }}">
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        <section style="grid-column: span 2; background: {{t.card}}; border-radius: 28px; padding: 22px 26px; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">SUNDAY</span>
+          <span style="font-family: Doto, monospace; font-weight: 900; font-size: 104px; line-height: 0.9">10:42</span>
+          <div style="display: flex; gap: 4px; margin-top: 8px"><sc-for list="{{secs}}" as="d" hint-placeholder-count="30"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{d.c}}"></span></sc-for></div>
+        </section>
+        <section style="background: {{t.card}}; border-radius: 28px; padding: 20px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">WEATHER</span>
+          <span style="font-family: Doto, monospace; font-weight: 900; font-size: 64px; line-height: 1">18°</span>
+          <span style="font-size: 14px">Haze</span>
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; margin-top: auto">H 24° · L 11°</span>
+        </section>
+        <section style="background: {{t.card}}; border-radius: 28px; padding: 18px 18px 14px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">DECEMBER</span>
+          <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px; text-align: center; font-family: Space Mono, monospace; font-size: 10.5px">
+            <sc-for list="{{wk}}" as="w" hint-placeholder-count="7"><span style="color: {{t.quiet}}; height: 18px; line-height: 18px">{{w}}</span></sc-for>
+            <sc-for list="{{days}}" as="c" hint-placeholder-count="35"><span style="height: 20px; line-height: 20px; border-radius: 10px; background: {{c.bg}}; color: {{c.fg}}; font-weight: {{c.w}}">{{c.n}}</span></sc-for>
+          </div>
+        </section>
+
+        <section style="grid-column: span 2; background: {{t.card}}; border-radius: 28px; padding: 20px; display: flex; gap: 18px; align-items: center">
+          <div style="width: 120px; height: 120px; flex-shrink: 0; border-radius: 20px; background-color: {{t.chip}}; background-image: radial-gradient({{t.art}} 1.6px, transparent 1.8px); background-size: 8px 8px"></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0">
+            <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">NOW PLAYING</span>
+            <span style="font-family: Doto, monospace; font-weight: 900; font-size: 30px; line-height: 1">KESARIYA</span>
+            <span style="font-size: 13px; color: {{t.sub}}">Arijit Singh</span>
+            <div style="display: flex; gap: 4px; margin-top: 4px"><sc-for list="{{progress}}" as="d" hint-placeholder-count="30"><span style="width: 7px; height: 7px; border-radius: 50%; background: {{d.c}}"></span></sc-for></div>
+            <div style="display: flex; gap: 8px; margin-top: 4px">
+              <button aria-label="Previous" style="width: 44px; height: 44px; border-radius: 50%; border: none; background: {{t.chip}}; color: {{t.text}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 5 9 12l10 7V5zM5 5v14"/></svg></button>
+              <button aria-label="Pause" style="width: 44px; height: 44px; border-radius: 50%; border: none; background: {{t.text}}; color: {{t.card}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+              <button aria-label="Next" style="width: 44px; height: 44px; border-radius: 50%; border: none; background: {{t.chip}}; color: {{t.text}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 5 10 7-10 7V5zM19 5v14"/></svg></button>
+            </div>
+          </div>
+        </section>
+        <section style="background: {{t.card}}; border-radius: 28px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">SYSTEM</span>
+          <sc-for list="{{meters}}" as="m" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 8px">
+              <span style="width: 30px; font-family: Space Mono, monospace; font-size: 11px; color: {{t.sub}}">{{m.label}}</span>
+              <div style="display: flex; gap: 3px; flex: 1"><sc-for list="{{m.dots}}" as="d" hint-placeholder-count="10"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{d.c}}"></span></sc-for></div>
+              <span style="font-family: Space Mono, monospace; font-size: 11px">{{m.val}}</span>
+            </div>
+          </sc-for>
+        </section>
+        <section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{toggles}}" as="tg" hint-placeholder-count="4">
+            <button aria-pressed="{{tg.on}}" style="border: none; border-radius: 22px; background: {{tg.bg}}; color: {{tg.fg}}; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; font: 500 12px Inter, sans-serif; min-height: 44px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{tg.dot}}"></span>{{tg.name}}</button>
+          </sc-for>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isPhone}}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        <section style="background: {{t.card}}; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">PHONE (3)</span>
+          <span style="font-family: Doto, monospace; font-weight: 900; font-size: 72px; line-height: 1">72</span>
+          <div style="display: flex; gap: 3px"><sc-for list="{{phoneBat}}" as="d" hint-placeholder-count="12"><span style="width: 8px; height: 14px; border-radius: 3px; background: {{d.c}}"></span></sc-for></div>
+          <span style="font-size: 12px; color: {{t.quiet}}; margin-top: auto">Battery % · connected over Wi-Fi</span>
+        </section>
+        <section style="grid-column: span 2; background: {{t.card}}; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px; margin-bottom: 6px">NOTIFICATIONS</span>
+          <sc-for list="{{notifs}}" as="n" hint-placeholder-count="4">
+            <div style="display: flex; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid {{t.chip}}">
+              <span style="width: 8px; height: 8px; border-radius: 50%; background: {{n.c}}; flex-shrink: 0"></span>
+              <span style="width: 80px; font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}">{{n.app}}</span>
+              <span style="flex: 1; font-size: 13px">{{n.text}}</span>
+              <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}">{{n.time}}</span>
+            </div>
+          </sc-for>
+        </section>
+        <section style="background: {{t.card}}; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">ACTIONS</span>
+          <button style="height: 44px; border-radius: 22px; border: none; background: {{t.text}}; color: {{t.card}}; font: 500 13px Inter, sans-serif">Ring my phone</button>
+          <button style="height: 44px; border-radius: 22px; border: 1px solid {{t.border}}; background: none; color: {{t.text}}; font: 500 13px Inter, sans-serif">Send a file</button>
+          <button style="height: 44px; border-radius: 22px; border: 1px solid {{t.border}}; background: none; color: {{t.text}}; font: 500 13px Inter, sans-serif">Share clipboard</button>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isNotes}}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        <section style="grid-column: span 2; background: {{t.card}}; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">TO-DO · 2 LEFT</span>
+          <label style="display: flex; gap: 12px; align-items: center; font-size: 14px; color: {{t.quiet}}; text-decoration: line-through"><input type="checkbox" checked style="accent-color: {{t.accent}}; width: 18px; height: 18px"> Finish VPC notes</label>
+          <label style="display: flex; gap: 12px; align-items: center; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px"> Push RoadEye report fixes</label>
+          <label style="display: flex; gap: 12px; align-items: center; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px"> Back up laptop files</label>
+          <input aria-label="New to-do" placeholder="+ Add a task" style="height: 44px; box-sizing: border-box; padding: 0 16px; border-radius: 22px; border: 1px dashed {{t.border}}; background: none; color: {{t.text}}; font: 13px Inter, sans-serif">
+        </section>
+        <section style="background: {{t.card}}; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">QUICK NOTE</span>
+          <textarea aria-label="Quick note" style="flex: 1; min-height: 150px; resize: none; background: none; border: none; color: {{t.text}}; font: 14px/1.5 Inter, sans-serif">Check the report format before Friday</textarea>
+        </section>
+        <section style="background: {{t.card}}; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-family: Space Mono, monospace; font-size: 11px; color: {{t.quiet}}; letter-spacing: 2px">CLIPBOARD</span>
+          <span style="font-size: 13px; padding: 10px 12px; background: {{t.chip}}; border-radius: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">aws ec2 describe-vpcs</span>
+          <span style="font-size: 13px; padding: 10px 12px; background: {{t.chip}}; border-radius: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">192.168.1.40</span>
+          <div style="display: flex; gap: 8px; margin-top: auto">
+            <button aria-label="Screenshot" style="flex: 1; height: 44px; border-radius: 22px; border: none; background: {{t.chip}}; color: {{t.text}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/></svg></button>
+            <button aria-label="Record screen" style="flex: 1; height: 44px; border-radius: 22px; border: none; background: {{t.chip}}; display: flex; align-items: center; justify-content: center"><span style="width: 12px; height: 12px; border-radius: 50%; background: {{t.accent}}"></span></button>
+          </div>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isClaude}}" hint-placeholder-val="{{ false }}">
+      <section style="background: {{t.card}}; border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 14px; min-height: 300px; box-sizing: border-box">
+        <div style="align-self: flex-end; max-width: 60%; background: {{t.text}}; color: {{t.card}}; border-radius: 20px 20px 6px 20px; padding: 12px 16px; font-size: 14px">Turn on Do not disturb and play something calm</div>
+        <div style="display: flex; gap: 12px; max-width: 75%">
+          <span style="font-family: Doto, monospace; font-weight: 900; font-size: 20px; color: {{t.accent}}">✳</span>
+          <div style="font-size: 14px; line-height: 1.6">Done. Do not disturb is on until 13:00, and a calm playlist is queued in the player.</div>
+        </div>
+      </section>
+    </sc-if>
+
+    <section style="background: {{t.card}}; border-radius: 28px; padding: 8px 8px 8px 22px; display: flex; align-items: center; gap: 14px">
+      <span aria-hidden="true" style="font-family: Doto, monospace; font-weight: 900; font-size: 20px; color: {{t.accent}}">✳</span>
+      <input aria-label="Ask Claude" placeholder="Ask Claude…" style="flex: 1; height: 48px; background: none; border: none; color: {{t.text}}; font: 15px Inter, sans-serif">
+      <span style="height: 44px; padding: 0 16px; border-radius: 22px; background: {{t.chip}}; color: {{t.sub}}; display: flex; align-items: center; font-family: Space Mono, monospace; font-size: 11px">ALT + SPACE · SEEK</span>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"ink":{"editor":"enum","options":["night","paper","lime","ember","cobalt","bloom","sage"],"default":"night"},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'home' }; }
+  renderVals() {
+    const inks = {
+      night: { page: '#0b0b0b', dot: '#242424', panel: '#050505', border: '#222222', card: '#141414', chip: '#262626', text: '#f2f2f2', sub: '#b0b0b0', quiet: '#8c8c8c', off: '#2e2e2e', art: '#7a2a2a', accent: '#FF3B30', onAccent: '#141414' },
+      paper: { page: '#e4e4df', dot: '#cfcfc8', panel: '#f5f5f0', border: '#d9d9d2', card: '#ffffff', chip: '#ececE6', text: '#111111', sub: '#444444', quiet: '#666666', off: '#d6d6d0', art: '#f0a39c', accent: '#F01E14', onAccent: '#ffffff' },
+      lime: { page: '#0b0b0b', dot: '#1f1f1f', panel: '#050505', border: '#222222', card: '#141414', chip: '#262626', text: '#f2f2f2', sub: '#b0b0b0', quiet: '#8c8c8c', off: '#2e2e2e', art: '#5c6b3a', accent: '#C6FF3D', onAccent: '#141414' },
+      ember: { page: '#f3e3d6', dot: '#e6cdb9', panel: '#FFF4EC', border: '#efd9c6', card: '#ffffff', chip: '#f8e9dc', text: '#1A1A1A', sub: '#4a4038', quiet: '#76665a', off: '#ecd9c9', art: '#ffab85', accent: '#FF4D00', onAccent: '#1A1A1A' },
+      cobalt: { page: '#0a1430', dot: '#18264d', panel: '#0E1A3A', border: '#1f2e5a', card: '#15244b', chip: '#22325e', text: '#EAF0FF', sub: '#b9c6e6', quiet: '#8fa0c8', off: '#2a3a66', art: '#2f7f99', accent: '#5CF2FF', onAccent: '#0E1A3A' },
+      bloom: { page: '#140b10', dot: '#2a1820', panel: '#1A0F14', border: '#2e1c25', card: '#24151c', chip: '#33212a', text: '#FBE9F0', sub: '#d9bccb', quiet: '#b38d9d', off: '#3d2a33', art: '#8f2f62', accent: '#FF3D9A', onAccent: '#1A0F14' },
+      sage: { page: '#dfe4da', dot: '#cbd2c4', panel: '#EEF1EA', border: '#d4dbcd', card: '#f8faf5', chip: '#e5eadf', text: '#16201A', sub: '#36423a', quiet: '#5a665c', off: '#d2d9cb', art: '#86d3a0', accent: '#12C45A', onAccent: '#0c1a12' }
+    };
+    const ink = inks[this.props.ink] ? this.props.ink : 'night';
+    const t = inks[ink];
+    const tab = this.state.tab;
+    const row = (n, on, hot) => Array.from({ length: n }, (_, i) => ({ c: i < on ? (hot && i === on - 1 ? t.accent : t.text) : t.off }));
+    const names = [['home', 'Home'], ['phone', 'Phone'], ['notes', 'Notes'], ['claude', 'Claude']];
+    const onT = { bg: t.text, fg: t.card, dot: t.accent, on: 'true' };
+    const offT = { bg: t.card, fg: t.text, dot: t.off, on: 'false' };
+    const days = [{ n: '', bg: 'transparent', fg: t.text, w: 400 }].concat(Array.from({ length: 31 }, (_, i) => ({ n: String(i + 1), bg: i === 19 ? t.accent : 'transparent', fg: i === 19 ? t.onAccent : t.text, w: i === 19 ? 700 : 400 })));
+    return {
+      t,
+      inkLabel: ink.toUpperCase() + ' INK',
+      isHome: tab === 'home', isPhone: tab === 'phone', isNotes: tab === 'notes', isClaude: tab === 'claude',
+      tabs: names.map(([id, name]) => ({ name, sel: tab === id ? 'true' : 'false', bg: tab === id ? t.text : 'transparent', fg: tab === id ? t.card : t.sub, pick: () => this.setState({ tab: id }) })),
+      bat: row(5, 4),
+      secs: row(30, 21, true),
+      progress: row(30, 13, true),
+      phoneBat: row(12, 9),
+      wk: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+      days,
+      meters: [
+        { label: 'CPU', val: '12%', dots: row(10, 1) },
+        { label: 'RAM', val: '41%', dots: row(10, 4) },
+        { label: 'BAT', val: '86%', dots: row(10, 9) },
+        { label: 'NET', val: '2.4M', dots: row(10, 3, true) }
+      ],
+      toggles: [
+        { name: 'Wi-Fi', ...onT }, { name: 'Bluetooth', ...onT },
+        { name: 'Focus', ...offT }, { name: 'Night', ...offT }
+      ],
+      notifs: [
+        { app: 'CALL', text: 'Missed call · Rahul', time: '10:38', c: t.accent },
+        { app: 'WHATSAPP', text: 'Project group: meeting moved to 18:30', time: '10:31', c: t.accent },
+        { app: 'GMAIL', text: 'AWS Training: your practice test is ready', time: '09:58', c: t.text },
+        { app: 'INSTAGRAM', text: '2 new messages', time: '09:12', c: t.text }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
