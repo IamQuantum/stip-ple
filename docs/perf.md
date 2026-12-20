@@ -12,10 +12,11 @@ Release build, Sheet closed, 60 seconds idle, then a 30-second CPU sample. Memor
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-20 | Milestone 1, Tauri default WebView2 flags | 8 | 217 MB | 419 MB | 0.02 s |
 | 2026-12-20 | Milestone 1, `--disable-gpu --renderer-process-limit=1` | 7 | 119 MB | 381 MB | 0.05 s |
+| 2026-12-20 | Milestone 2 (meters, window dots, Core Audio, key hook, WMI worker, Toggles) | 7 | 127 MB | 393 MB | 0.13 s |
 
 Machine: ASUS ROG Strix G16, Windows 11 26H2 (26300), 2560×1600 at 150%.
 
-CPU meets the target. Memory is over it: about 119 MB private after the flags. The bar and the Sheet are two WebView2 windows, and WebView2's browser, GPU and utility processes cost most of it.
+CPU meets the target. Milestone 2 added 8 MB private (not broken down yet) and about 0.1 s of CPU per 30 s; the window-dot hooks wake on every focus change, and the machine was in use during the sample. Nothing polls while the Sheet is closed. Memory is over it: about 119 MB private after the flags. The bar and the Sheet are two WebView2 windows, and WebView2's browser, GPU and utility processes cost most of it.
 
 ## Ideas not tried yet
 

@@ -13,6 +13,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 let brightness: number | null = 60;
+let visibility: DocumentVisibilityState = 'visible';
 let setToggleReply = false;
 
 beforeEach(() => {
@@ -20,6 +21,8 @@ beforeEach(() => {
   brightness = 60;
   setToggleReply = false;
   handlers.clear();
+  visibility = 'visible';
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
   vi.mocked(invoke).mockReset().mockImplementation(async (cmd: string) => {
     switch (cmd) {
       case 'get_toggles':
@@ -33,7 +36,10 @@ beforeEach(() => {
     }
   });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -88,4 +94,17 @@ test('dragging the volume slider sets the volume at most once per frame', async 
   await vi.advanceTimersToNextFrame();
   expect(sets()).toEqual([['set_volume', { level: 50 }]]);
   expect(slider).toHaveAttribute('aria-valuenow', '50');
+});
+
+test('toggles are read again each time the Sheet opens', async () => {
+  render(TogglesTile);
+  await settle();
+  const reads = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === 'get_toggles').length;
+  expect(reads()).toBe(1);
+  visibility = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  visibility = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(reads()).toBe(2);
 });

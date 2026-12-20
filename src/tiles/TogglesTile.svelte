@@ -10,6 +10,7 @@
     setVolume,
     type Toggle,
   } from '../lib/ipc';
+  import { whileVisible } from '../lib/visible';
   import Slider from './Slider.svelte';
 
   const NAMES: Record<Toggle, string> = {
@@ -24,8 +25,14 @@
   // null: this screen has no brightness control
   let brightness = $state<number | null>(null);
 
+  // the hidden Sheet stays loaded and toggles send no events: re-read them each time it opens
+  $effect(() =>
+    whileVisible(() => {
+      getToggles().then((t) => (toggles = t));
+      return () => {};
+    }),
+  );
   $effect(() => {
-    getToggles().then((t) => (toggles = t));
     getVolume().then((v) => (volume = v.level));
     getBrightness().then((b) => (brightness = b));
     const offs = [onVolume((v) => (volume = v.level)), onBrightness((b) => (brightness = b))];
