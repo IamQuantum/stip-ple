@@ -26,7 +26,9 @@ fn window(app: &AppHandle) -> Option<WebviewWindow> {
 }
 
 pub fn place(app: &AppHandle) {
-    let (Some(w), Some((bar, scale))) = (window(app), *app.state::<SheetState>().bar.lock().unwrap()) else {
+    let (Some(w), Some((bar, scale))) =
+        (window(app), *app.state::<SheetState>().bar.lock().unwrap())
+    else {
         return;
     };
     let r = geometry::sheet_rect(&bar, scale);
@@ -37,7 +39,12 @@ pub fn place(app: &AppHandle) {
 #[tauri::command]
 pub fn toggle_sheet(app: AppHandle) {
     let Some(w) = window(&app) else { return };
-    let since = app.state::<SheetState>().blur_hidden_at.lock().unwrap().map(|t| t.elapsed());
+    let since = app
+        .state::<SheetState>()
+        .blur_hidden_at
+        .lock()
+        .unwrap()
+        .map(|t| t.elapsed());
     if should_open(w.is_visible().unwrap_or(false), since) {
         place(&app);
         let _ = w.show();
@@ -59,13 +66,12 @@ pub fn hide_on_blur(app: &AppHandle) {
     let Some(w) = window(app) else { return };
     let handle = app.clone();
     w.on_window_event(move |e| {
-        if let WindowEvent::Focused(false) = e {
-            if let Some(w) = window(&handle) {
-                if w.is_visible().unwrap_or(false) {
-                    *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() = Some(Instant::now());
-                    let _ = w.hide();
-                }
-            }
+        if let WindowEvent::Focused(false) = e
+            && let Some(w) = window(&handle)
+            && w.is_visible().unwrap_or(false)
+        {
+            *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() = Some(Instant::now());
+            let _ = w.hide();
         }
     });
 }

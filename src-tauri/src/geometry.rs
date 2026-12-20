@@ -62,7 +62,12 @@ mod tests {
 
     fn mon(left: i32, width: i32, height: i32, scale: f64, primary: bool) -> Monitor {
         Monitor {
-            rect: Rect { left, top: 0, right: left + width, bottom: height },
+            rect: Rect {
+                left,
+                top: 0,
+                right: left + width,
+                bottom: height,
+            },
             primary,
             scale,
         }
@@ -72,7 +77,12 @@ mod tests {
     fn bar_spans_the_monitor_top_at_44_dip() {
         assert_eq!(
             bar_rect(&mon(0, 1920, 1080, 1.0, true)),
-            Rect { left: 0, top: 0, right: 1920, bottom: 44 }
+            Rect {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 44
+            }
         );
         assert_eq!(bar_rect(&mon(0, 1920, 1080, 1.5, true)).bottom, 66);
         let r = bar_rect(&mon(-2560, 2560, 1440, 1.0, true));
@@ -81,25 +91,43 @@ mod tests {
 
     #[test]
     fn primary_picks_the_primary_monitor() {
-        let ms = [mon(-2560, 2560, 1440, 1.0, false), mon(0, 1920, 1080, 1.25, true)];
+        let ms = [
+            mon(-2560, 2560, 1440, 1.0, false),
+            mon(0, 1920, 1080, 1.25, true),
+        ];
         assert_eq!(primary(&ms), Some(&ms[1]));
         assert_eq!(primary(&[]), None);
     }
 
     #[test]
     fn sheet_is_centred_under_the_bar() {
-        let bar = Rect { left: 0, top: 0, right: 1920, bottom: 44 };
+        let bar = Rect {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 44,
+        };
         let s = sheet_rect(&bar, 1.0);
         assert_eq!((s.width(), s.left, s.top, s.height()), (1040, 440, 52, 640));
 
-        let bar = Rect { left: 0, top: 0, right: 2560, bottom: 55 };
+        let bar = Rect {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 55,
+        };
         let s = sheet_rect(&bar, 1.25);
         assert_eq!((s.width(), s.left, s.top), (1300, 630, 65));
     }
 
     #[test]
     fn sheet_follows_a_bar_on_a_monitor_left_of_zero() {
-        let bar = Rect { left: -2560, top: 0, right: 0, bottom: 44 };
+        let bar = Rect {
+            left: -2560,
+            top: 0,
+            right: 0,
+            bottom: 44,
+        };
         assert_eq!(sheet_rect(&bar, 1.0).left, -2560 + 760);
     }
 }

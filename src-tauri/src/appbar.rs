@@ -3,7 +3,7 @@
 use crate::geometry::Rect;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Shell::{
-    SHAppBarMessage, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA,
+    ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA, SHAppBarMessage,
 };
 
 fn data(hwnd: HWND) -> APPBARDATA {
@@ -23,12 +23,22 @@ pub fn register(hwnd: HWND, rect: Rect) -> windows::core::Result<Rect> {
     unsafe {
         // FALSE here only means "already registered", which is fine on re-placement
         SHAppBarMessage(ABM_NEW, &mut abd);
-        abd.rc = RECT { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        abd.rc = RECT {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+        };
         SHAppBarMessage(ABM_QUERYPOS, &mut abd);
         abd.rc.bottom = abd.rc.top + height;
         SHAppBarMessage(ABM_SETPOS, &mut abd);
     }
-    Ok(Rect { left: abd.rc.left, top: abd.rc.top, right: abd.rc.right, bottom: abd.rc.top + height })
+    Ok(Rect {
+        left: abd.rc.left,
+        top: abd.rc.top,
+        right: abd.rc.right,
+        bottom: abd.rc.top + height,
+    })
 }
 
 pub fn unregister(hwnd: HWND) {

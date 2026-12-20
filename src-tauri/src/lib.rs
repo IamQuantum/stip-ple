@@ -1,17 +1,26 @@
 mod appbar;
 mod geometry;
 mod sheet;
+pub mod taskbar;
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::WM_DISPLAYCHANGE;
+use windows::Win32::UI::WindowsAndMessaging::{
+    RegisterWindowMessageW, SWP_NOMOVE, SWP_NOSIZE, WINDOWPOS, WM_DISPLAYCHANGE, WM_ENDSESSION,
+    WM_WINDOWPOSCHANGED,
+};
+use windows::core::w;
 
 use geometry::Monitor;
 use sheet::SheetState;
+use taskbar::{TaskbarApi, TaskbarGuard, Win32Taskbar};
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
+static GUARD: Mutex<Option<TaskbarGuard<Win32Taskbar>>> = Mutex::new(None);
+/// Explorer broadcasts this when it (re)creates its taskbar, which also drops every app bar.
+static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
 
 fn monitors(app: &AppHandle) -> Vec<Monitor> {
     let primary = app.primary_monitor().ok().flatten().map(|m| *m.position());
@@ -21,7 +30,12 @@ fn monitors(app: &AppHandle) -> Vec<Monitor> {
         .map(|m| {
             let (p, s) = (m.position(), m.size());
             Monitor {
-                rect: geometry::Rect { left: p.x, top: p.y, right: p.x + s.width as i32, bottom: p.y + s.height as i32 },
+                rect: geometry::Rect {
+                    left: p.x,
+                    top: p.y,
+                    right: p.x + s.width as i32,
+                    bottom: p.y + s.height as i32,
+                },
                 primary: Some(*p) == primary,
                 scale: m.scale_factor(),
             }
@@ -31,9 +45,13 @@ fn monitors(app: &AppHandle) -> Vec<Monitor> {
 
 /// Put the bar across the top of the primary monitor and (re)claim its space as an app bar.
 fn place_bar(app: &AppHandle) {
-    let Some(bar) = app.get_webview_window("bar") else { return };
+    let Some(bar) = app.get_webview_window("bar") else {
+        return;
+    };
     let ms = monitors(app);
-    let Some(m) = geometry::primary(&ms) else { return };
+    let Some(m) = geometry::primary(&ms) else {
+        return;
+    };
     let Ok(hwnd) = bar.hwnd() else { return };
     let want = geometry::bar_rect(m);
     let got = appbar::register(hwnd, want).unwrap_or(want);
@@ -43,27 +61,81 @@ fn place_bar(app: &AppHandle) {
     sheet::place(app);
 }
 
-/// Sees messages Tauri does not surface: display changes (a monitor plugged in, unplugged or made primary).
-unsafe extern "system" fn bar_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
-    if msg == WM_DISPLAYCHANGE {
-        if let Some(app) = APP.get() {
+/// Sees messages Tauri does not surface: display changes (a monitor plugged in, unplugged or
+/// made primary), Explorer restarts, and Windows signing out.
+unsafe extern "system" fn bar_proc(
+    hwnd: HWND,
+    msg: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    let explorer_restarted = TASKBAR_CREATED.get() == Some(&msg);
+    if (msg == WM_DISPLAYCHANGE || explorer_restarted)
+        && let Some(app) = APP.get()
+    {
+        let a = app.clone();
+        // re-place after the message is handled, not inside this window procedure
+        let _ = app.run_on_main_thread(move || {
+            if explorer_restarted {
+                // a stale registration makes Windows grant the space below it; start fresh
+                if let Some(Ok(hwnd)) = a.get_webview_window("bar").map(|b| b.hwnd()) {
+                    appbar::unregister(hwnd);
+                }
+            }
+            place_bar(&a);
+            if explorer_restarted {
+                taskbar::on_taskbar_created(&Win32Taskbar);
+            }
+        });
+    }
+    if msg == WM_WINDOWPOSCHANGED {
+        let pos = unsafe { &*(lp.0 as *const WINDOWPOS) };
+        let moved_or_sized = !pos.flags.contains(SWP_NOMOVE | SWP_NOSIZE);
+        if let (true, Some(app)) = (moved_or_sized, APP.get()) {
             let a = app.clone();
-            // re-place after the message is handled, not inside this window procedure
-            let _ = app.run_on_main_thread(move || place_bar(&a));
+            // something else moved the bar (Explorer does after it restarts): take the granted spot back
+            let _ = app.run_on_main_thread(move || {
+                let Some(bar) = a.get_webview_window("bar") else {
+                    return;
+                };
+                let granted = a.state::<SheetState>().bar.lock().unwrap().map(|(r, _)| r);
+                let (Ok(p), Ok(s), Some(r)) = (bar.outer_position(), bar.outer_size(), granted)
+                else {
+                    return;
+                };
+                if (p.x, p.y, s.width as i32, s.height as i32)
+                    != (r.left, r.top, r.width(), r.height())
+                {
+                    place_bar(&a);
+                }
+            });
         }
+    }
+    if msg == WM_ENDSESSION && wp.0 != 0 {
+        // signing out or shutting down may skip RunEvent::Exit
+        Win32Taskbar.set_visible(true);
     }
     unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    taskbar::install_panic_restore();
     tauri::Builder::default()
         .manage(SheetState::default())
-        .invoke_handler(tauri::generate_handler![sheet::toggle_sheet, sheet::hide_sheet])
+        .invoke_handler(tauri::generate_handler![
+            sheet::toggle_sheet,
+            sheet::hide_sheet
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
+            let _ = TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
             place_bar(&handle);
+            *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));
+            taskbar::keep_hidden();
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {
@@ -72,10 +144,11 @@ pub fn run() {
                     }
                 }
                 let h = handle.clone();
-                bar.on_window_event(move |e| {
-                    if let WindowEvent::ScaleFactorChanged { .. } = e {
-                        place_bar(&h);
-                    }
+                bar.on_window_event(move |e| match e {
+                    WindowEvent::ScaleFactorChanged { .. } => place_bar(&h),
+                    // closing the bar (Alt+F4) quits the whole app, so the taskbar comes back
+                    WindowEvent::CloseRequested { .. } => h.exit(0),
+                    _ => {}
                 });
             }
             Ok(())
@@ -84,6 +157,7 @@ pub fn run() {
         .expect("error while building stip-ple")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                GUARD.lock().unwrap().take();
                 if let Some(Ok(hwnd)) = app.get_webview_window("bar").map(|b| b.hwnd()) {
                     appbar::unregister(hwnd);
                 }
