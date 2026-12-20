@@ -3,6 +3,7 @@ mod geometry;
 mod meters;
 mod sheet;
 pub mod taskbar;
+mod window_list;
 
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
@@ -131,7 +132,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sheet::toggle_sheet,
             sheet::hide_sheet,
-            meters::read_meters
+            meters::read_meters,
+            window_list::list_windows,
+            window_list::focus_window
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -149,6 +152,7 @@ pub fn run() {
             place_bar(&handle);
             *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));
             taskbar::keep_hidden();
+            window_list::watch(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {

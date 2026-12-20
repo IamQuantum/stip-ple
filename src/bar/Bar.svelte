@@ -1,9 +1,10 @@
 <script lang="ts">
   import Dot from './Dot.svelte';
+  import WindowDots from './WindowDots.svelte';
 </script>
 
 <div class="bar">
-  <div class="left"></div>
+  <div class="left"><WindowDots /></div>
   <Dot />
   <div class="right"></div>
 </div>
@@ -16,5 +17,9 @@
     align-items: center;
     padding: 0 12px;
     box-sizing: border-box;
+  }
+  .left {
+    min-width: 0;
+    overflow: hidden;
   }
 </style>

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 
 export type TabId = 'home' | 'phone' | 'notes' | 'claude';
 
@@ -7,3 +8,8 @@ export const hideSheet = (): Promise<void> => invoke('hide_sheet');
 
 export type Meters = { cpu: number; ram: number; battery: number | null; charging: boolean; net_bps: number };
 export const readMeters = (): Promise<Meters> => invoke('read_meters');
+
+export type WinDot = { id: number; title: string; focused: boolean };
+export const listWindows = (): Promise<WinDot[]> => invoke('list_windows');
+export const focusWindow = (id: number): Promise<void> => invoke('focus_window', { id });
+export const onWindows = (cb: (w: WinDot[]) => void) => listen<WinDot[]>('windows', (e) => cb(e.payload));
