@@ -1,5 +1,6 @@
 mod appbar;
 mod geometry;
+mod meters;
 mod sheet;
 pub mod taskbar;
 
@@ -126,9 +127,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(SheetState::default())
+        .manage(meters::MeterState::default())
         .invoke_handler(tauri::generate_handler![
             sheet::toggle_sheet,
-            sheet::hide_sheet
+            sheet::hide_sheet,
+            meters::read_meters
         ])
         .setup(|app| {
             let handle = app.handle().clone();
