@@ -1,6 +1,7 @@
 mod appbar;
 mod audio;
 mod geometry;
+mod keys;
 mod meters;
 mod sheet;
 pub mod taskbar;
@@ -158,6 +159,7 @@ pub fn run() {
             taskbar::keep_hidden();
             window_list::watch(&handle);
             audio::init(&handle);
+            keys::install(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {
