@@ -25,21 +25,21 @@
 
 <span class="ring" aria-hidden="true">
   {#each dotRow(DOTS, lit) as d, i}
-    <span class="d {d}" style:transform="rotate({(i * 360) / DOTS}deg) translateY(-12px)"></span>
+    <span class="d {d}" style:transform="rotate({(i * 360) / DOTS}deg) translateY(-11px)"></span>
   {/each}
 </span>
 
 <style>
   .ring {
     position: relative;
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     flex: none;
   }
   .d {
     position: absolute;
-    left: 13.5px;
-    top: 13.5px;
+    left: 12.5px;
+    top: 12.5px;
     width: 3px;
     height: 3px;
     border-radius: 50%;

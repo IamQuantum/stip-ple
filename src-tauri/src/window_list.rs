@@ -5,21 +5,24 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId,
+};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE,
-    EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE,
-    GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    OBJID_WINDOW, SW_RESTORE, SetForegroundWindow, ShowWindow, WINEVENT_OUTOFCONTEXT,
-    WS_EX_TOOLWINDOW,
+    BringWindowToTop, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
+    EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EnumWindows, GA_ROOT,
+    GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow,
+    GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, OBJID_WINDOW, SW_RESTORE, SetForegroundWindow, ShowWindow,
+    WINEVENT_OUTOFCONTEXT, WS_EX_TOOLWINDOW,
 };
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct WinDot {
     pub id: isize,
     pub title: String,
+    pub app: String,
     pub focused: bool,
 }
 
@@ -98,6 +101,7 @@ fn refresh() -> (Vec<WinDot>, bool) {
         .map(|id| WinDot {
             id,
             title: title(HWND(id as _)),
+            app: crate::icons::app_for(HWND(id as _)),
             focused: id == fg,
         })
         .collect();
@@ -160,12 +164,28 @@ pub fn list_windows() -> Vec<WinDot> {
 
 #[tauri::command]
 pub fn focus_window(id: isize) {
-    let h = HWND(id as _);
+    force_foreground(HWND(id as _));
+}
+
+/// Brings a window to the front. The bar never takes focus itself (its clicks land in
+/// WebView2's process), so Windows may refuse a plain SetForegroundWindow; then input is
+/// briefly attached to the window in front, which Windows accepts.
+pub fn force_foreground(h: HWND) {
     unsafe {
         if IsIconic(h).as_bool() {
             let _ = ShowWindow(h, SW_RESTORE);
         }
+        if SetForegroundWindow(h).as_bool() {
+            return;
+        }
+        let me = GetCurrentThreadId();
+        let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let attached = front != 0 && front != me && AttachThreadInput(me, front, true).as_bool();
+        let _ = BringWindowToTop(h);
         let _ = SetForegroundWindow(h);
+        if attached {
+            let _ = AttachThreadInput(me, front, false);
+        }
     }
 }
 

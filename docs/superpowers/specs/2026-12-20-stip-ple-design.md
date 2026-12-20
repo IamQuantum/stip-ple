@@ -47,9 +47,9 @@ The bar is a thin, full-width strip across the top of the main screen, with thre
 
 | Zone | What sits there |
 | --- | --- |
-| Left | One dot per open window; the focused one is lit. Click a dot to switch to that window. |
+| Left | One-colour app icon per open window; the focused one shows its app name. Click an icon to switch to that window. |
 | Centre | The pill: dot-font time, current song with a red dot, notification dots, weather, battery. |
-| Right | System tray icons, with an overflow arrow when there are many; Wi-Fi and volume state. |
+| Right | Wi-Fi, battery and date; the tray (an arrow opening the background apps) arrives in Milestone 3. Volume and brightness show only in Pulses. |
 
 **Opening and closing**
 

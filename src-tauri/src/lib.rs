@@ -2,8 +2,10 @@ mod appbar;
 mod audio;
 mod brightness;
 mod geometry;
+mod icons;
 mod keys;
 mod meters;
+mod network;
 mod sheet;
 pub mod taskbar;
 mod toggles;
@@ -22,6 +24,9 @@ use windows::Win32::System::Power::POWERBROADCAST_SETTING;
 use windows::Win32::System::SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS;
 use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, PBT_APMPOWERSTATUSCHANGE, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow,
 };
@@ -165,6 +170,9 @@ unsafe extern "system" fn bar_proc(
     }
     if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_APMPOWERSTATUSCHANGE {
         let (battery, ac) = meters::power();
+        if let Some(app) = APP.get() {
+            let _ = app.emit("power", meters::power_now());
+        }
         let was = ON_AC.swap(ac, Ordering::Relaxed);
         if let (true, Some(level), Some(app)) =
             (meters::charger_connected(was, ac), battery, APP.get())
@@ -198,7 +206,10 @@ pub fn run() {
             brightness::get_brightness,
             brightness::set_brightness,
             toggles::get_toggles,
-            toggles::set_toggle
+            toggles::set_toggle,
+            icons::window_icon,
+            network::get_network,
+            meters::get_power
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -219,10 +230,17 @@ pub fn run() {
             window_list::watch(&handle);
             audio::init(&handle);
             keys::install(&handle);
+            network::watch(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {
                     brightness::init(hwnd);
+                    // clicks on the bar never take focus from the app in front: the first
+                    // click on an icon then switches apps instead of activating the bar
+                    unsafe {
+                        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize);
+                    }
                     ON_AC.store(meters::power().1, Ordering::Relaxed);
                     unsafe {
                         let _ = SetWindowSubclass(hwnd, Some(bar_proc), 1, 0);
