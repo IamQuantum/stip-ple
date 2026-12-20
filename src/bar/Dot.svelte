@@ -1,21 +1,33 @@
 <script lang="ts">
   import { everyMinute, formatTime } from '../lib/clock';
-  import { toggleSheet } from '../lib/ipc';
+  import { onVolume, toggleSheet } from '../lib/ipc';
+  import { createPulse, type Pulse } from '../lib/pulse';
+  import PulseView from './Pulse.svelte';
 
   let time = $state(formatTime(new Date()));
   let hovering = $state(false);
+  let pulse = $state<Pulse | null>(null);
+  const pulses = createPulse((p) => (pulse = p));
 
   $effect(() => everyMinute((d) => (time = formatTime(d))));
+  $effect(() => {
+    const off = onVolume((v) => pulses.show({ kind: 'volume', level: v.level, muted: v.muted }));
+    return () => off.then((f) => f());
+  });
 </script>
 
 <button
-  class={["dot", { hovering }]}
+  class={['dot', { hovering, pulsing: pulse !== null }]}
   aria-label="Open the Sheet"
   onclick={toggleSheet}
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
 >
-  <span class="dots time">{time}</span>
+  {#if pulse}
+    <PulseView {pulse} />
+  {:else}
+    <span class="dots time">{time}</span>
+  {/if}
 </button>
 
 <style>
@@ -35,6 +47,10 @@
   /* hover only stretches the Dot; it never opens anything */
   .dot.hovering {
     padding: 0 24px;
+  }
+  /* a Pulse stretches the Dot, the same easing as hover */
+  .dot.pulsing {
+    padding: 0 22px;
   }
   .time {
     font-weight: 900;

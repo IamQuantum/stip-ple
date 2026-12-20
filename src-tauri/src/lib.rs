@@ -1,4 +1,5 @@
 mod appbar;
+mod audio;
 mod geometry;
 mod meters;
 mod sheet;
@@ -134,7 +135,10 @@ pub fn run() {
             sheet::hide_sheet,
             meters::read_meters,
             window_list::list_windows,
-            window_list::focus_window
+            window_list::focus_window,
+            audio::get_volume,
+            audio::set_volume,
+            audio::set_muted
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -153,6 +157,7 @@ pub fn run() {
             *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));
             taskbar::keep_hidden();
             window_list::watch(&handle);
+            audio::init(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {

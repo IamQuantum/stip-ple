@@ -13,3 +13,8 @@ export type WinDot = { id: number; title: string; focused: boolean };
 export const listWindows = (): Promise<WinDot[]> => invoke('list_windows');
 export const focusWindow = (id: number): Promise<void> => invoke('focus_window', { id });
 export const onWindows = (cb: (w: WinDot[]) => void) => listen<WinDot[]>('windows', (e) => cb(e.payload));
+
+export type Volume = { level: number; muted: boolean };
+export const getVolume = (): Promise<Volume> => invoke('get_volume');
+export const setVolume = (level: number): Promise<void> => invoke('set_volume', { level });
+export const onVolume = (cb: (v: Volume) => void) => listen<Volume>('volume', (e) => cb(e.payload));
