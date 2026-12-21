@@ -1,7 +1,8 @@
 /** Pulses: the Dot stretches for about two seconds to show a change, then shrinks back. */
 export type Pulse =
   | { kind: 'volume' | 'brightness'; level: number; muted?: boolean }
-  | { kind: 'charging'; level: number };
+  | { kind: 'charging'; level: number }
+  | { kind: 'song'; title: string; artist: string };
 
 export const PULSE_MS = 2000;
 

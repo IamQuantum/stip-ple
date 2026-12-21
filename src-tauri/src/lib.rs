@@ -2,10 +2,15 @@ mod appbar;
 mod audio;
 mod brightness;
 mod geometry;
+mod google;
+mod http;
 mod icons;
 mod keys;
 mod meters;
 mod network;
+mod now_playing;
+mod player;
+mod queue;
 mod sheet;
 pub mod taskbar;
 mod toggles;
@@ -13,6 +18,8 @@ mod tray_data;
 mod tray_host;
 mod tray_window;
 mod window_list;
+mod ytdlp;
+mod ytmusic;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -193,6 +200,7 @@ unsafe extern "system" fn bar_proc(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     taskbar::install_panic_restore();
+    window_list::note_current_app();
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(SheetState::default())
@@ -216,7 +224,28 @@ pub fn run() {
             tray_host::tray_icons,
             tray_host::tray_click,
             tray_window::toggle_tray,
-            tray_window::hide_tray
+            tray_window::hide_tray,
+            ytmusic::search_songs,
+            player::player_state,
+            player::play_song,
+            player::play_list,
+            player::queue_song,
+            player::queue_remove,
+            player::queue_jump,
+            player::player_toggle,
+            player::player_next,
+            player::player_previous,
+            player::player_seek,
+            now_playing::now_playing,
+            now_playing::media_toggle,
+            now_playing::media_next,
+            now_playing::media_previous,
+            google::account,
+            google::google_sign_in,
+            google::google_sign_out,
+            google::playlists,
+            google::playlist_songs,
+            google::google_guide
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -239,6 +268,7 @@ pub fn run() {
             audio::init(&handle);
             keys::install(&handle);
             network::watch(&handle);
+            now_playing::watch(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {
@@ -262,6 +292,7 @@ pub fn run() {
                     _ => {}
                 });
             }
+            window_list::focus_last_app();
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { everyMinute, formatTime } from '../lib/clock';
-  import { onBrightness, onCharging, onVolume, toggleSheet } from '../lib/ipc';
+  import { nowPlaying, onBrightness, onCharging, onNowPlaying, onVolume, toggleSheet, type NowPlaying } from '../lib/ipc';
   import { createPulse, type Pulse } from '../lib/pulse';
   import PulseView from './Pulse.svelte';
 
@@ -18,6 +18,17 @@
     if (p) last = p;
   });
 
+  let song = $state<NowPlaying | null>(null);
+  let known = '';
+  /** A song pulses when it starts, not when it resumes or was on before the bar. */
+  const follow = (now: NowPlaying | null, tell: boolean) => {
+    song = now;
+    const key = now ? `${now.title}\n${now.artist}` : '';
+    if (now && !now.playing) return;
+    if (now && tell && key !== known) pulses.show({ kind: 'song', title: now.title, artist: now.artist });
+    known = key;
+  };
+
   let timeEl: HTMLElement;
   let pulseEl = $state<HTMLElement>();
   let width = $state<number>();
@@ -29,7 +40,9 @@
       onVolume((v) => pulses.show({ kind: 'volume', level: v.level, muted: v.muted })),
       onBrightness((level) => pulses.show({ kind: 'brightness', level })),
       onCharging((level) => pulses.show({ kind: 'charging', level })),
+      onNowPlaying((now) => follow(now, true)),
     ];
+    nowPlaying().then((now) => now && !song && follow(now, false));
     return () => offs.forEach((off) => off.then((f) => f()));
   });
   // Doto changes the time's width once it loads
@@ -40,6 +53,8 @@
   $effect(() => {
     void fontsReady;
     void last;
+    void time;
+    void (song?.playing && song.title);
     const el = pulse ? pulseEl : timeEl;
     const pad = hovering ? PAD_HOVER : PAD;
     // +2 for the 1px outline on each side
@@ -56,7 +71,13 @@
   onmouseleave={() => (hovering = false)}
 >
   <span class="layer">
-    <span bind:this={timeEl} class={['dots time fade', pulse ? 'out' : 'in']} aria-hidden={pulse ? 'true' : undefined}>{time}</span>
+    <span bind:this={timeEl} class={['fade', pulse ? 'out' : 'in']} aria-hidden={pulse ? 'true' : undefined}>
+      <span class="dots time">{time}</span>
+      {#if song?.playing}
+        <span class="live"></span>
+        <span class="title">{song.title}</span>
+      {/if}
+    </span>
   </span>
   {#if last}
     <span class="layer">
@@ -103,6 +124,19 @@
   .in {
     opacity: 1;
     transition-delay: 160ms;
+  }
+  .live {
+    width: 7px;
+    height: 7px;
+    margin: 0 8px 0 12px;
+    border-radius: 50%;
+    background: var(--ink-accent);
+  }
+  .title {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: 500 13px 'Inter', sans-serif;
   }
   .time {
     font-weight: 900;

@@ -169,11 +169,11 @@ The core’s modules each own one job and sleep when idle. Lines down show which
 
 - Tauri 2, Rust core, Svelte UI, WebView2 (already part of Windows 11).
 - The bar registers as a Windows app bar, so windows don’t sit under it, and the stock taskbar is hidden.
-- Now playing and the pop-up replacement use Windows’ own media and audio APIs, so the bar controls Tide or any other player. The built-in player finds songs with ytmusicapi-style search, gets streams with yt-dlp and plays them with libmpv, preloading the next song so there is no gap.
+- Now playing and the pop-up replacement use Windows’ own media and audio APIs, so the bar controls Tide or any other player. The built-in player finds songs with ytmusicapi-style search, gets Opus streams with yt-dlp and plays them with Windows’ own MediaPlayer, preloading the next song so there is no gap. With a one-time setup it also shows the owner’s YouTube playlists through Google’s official sign-in (read-only).
 - Phone features go through KDE Connect; the bar never talks to the phone itself.
 - Claude runs as the Claude Code command-line tool, signed in with Aditya’s subscription. The bar shows its replies and asks Aditya before risky actions.
 - Everything Aditya types into the bar (notes, to-dos, clipboard history, settings) stays in one local file.
-- Weather from Open-Meteo and lyrics from LRCLIB are the only internet calls, besides Claude.
+- Internet calls, besides Claude: YouTube Music (search, covers and audio), GitHub (downloading and updating yt-dlp), Google’s YouTube Data API (only after signing in), and later weather from Open-Meteo and lyrics from LRCLIB.
 
 ## Left to the builder and still open
 

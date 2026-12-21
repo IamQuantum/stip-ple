@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicIsize, Ordering};
 use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -57,18 +58,23 @@ fn info(h: HWND) -> WinInfo {
     unsafe {
         let mut cloaked = 0u32;
         let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
-        let mut pid = 0;
-        GetWindowThreadProcessId(h, Some(&mut pid));
         let mut class = [0u16; 16];
         let n = GetClassNameW(h, &mut class) as usize;
         let class = String::from_utf16_lossy(&class[..n]);
+        let ours = is_ours(h);
         WinInfo {
             visible: IsWindowVisible(h).as_bool(),
             owned: GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()),
             tool_window: GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0,
             cloaked: cloaked != 0,
-            title_len: GetWindowTextLengthW(h) as usize,
-            ours: pid == GetCurrentProcessId(),
+            // asking a window of our own process waits for its thread, and the hidden one of
+            // Windows' media player does not answer
+            title_len: if ours {
+                0
+            } else {
+                GetWindowTextLengthW(h) as usize
+            },
+            ours,
             shell: class == "Progman" || class == "WorkerW",
         }
     }
@@ -135,6 +141,9 @@ unsafe extern "system" fn on_event(
     if !relevant {
         return;
     }
+    if event == EVENT_SYSTEM_FOREGROUND {
+        note_front(h);
+    }
     let (dots, changed) = refresh();
     if let (true, Some(app)) = (changed, APP.get()) {
         let _ = app.emit("windows", dots);
@@ -165,6 +174,36 @@ pub fn list_windows() -> Vec<WinDot> {
 #[tauri::command]
 pub fn focus_window(id: isize) {
     force_foreground(HWND(id as _));
+}
+
+/// The last window in front that was not one of ours.
+static LAST_APP: AtomicIsize = AtomicIsize::new(0);
+
+pub fn is_ours(h: HWND) -> bool {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        pid == GetCurrentProcessId()
+    }
+}
+
+fn note_front(h: HWND) {
+    if !h.is_invalid() && !is_ours(h) {
+        LAST_APP.store(h.0 as isize, Ordering::Relaxed);
+    }
+}
+
+/// Call before our own windows exist: creating them takes the focus.
+pub fn note_current_app() {
+    note_front(unsafe { GetForegroundWindow() });
+}
+
+/// Gives the keyboard back to the app that was in use before the Sheet.
+pub fn focus_last_app() {
+    let h = HWND(LAST_APP.load(Ordering::Relaxed) as _);
+    if unsafe { IsWindowVisible(h) }.as_bool() {
+        force_foreground(h);
+    }
 }
 
 /// Brings a window to the front. The bar never takes focus itself (its clicks land in
@@ -253,5 +292,42 @@ mod tests {
             "at least the terminal running the tests is open"
         );
         assert!(dots.iter().all(|d| !d.title.is_empty()));
+    }
+
+    #[test]
+    fn a_silent_window_of_our_own_does_not_block() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, WINDOW_EX_STYLE, WINDOW_STYLE,
+        };
+        use windows::core::w;
+        // like the hidden window of Windows' media player: its thread answers no messages
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let h = unsafe {
+                let (ex, style) = (WINDOW_EX_STYLE(0), WINDOW_STYLE(0));
+                CreateWindowExW(
+                    ex,
+                    w!("STATIC"),
+                    w!("x"),
+                    style,
+                    0,
+                    0,
+                    1,
+                    1,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            tx.send(h.unwrap().0 as isize).unwrap();
+            std::thread::sleep(Duration::from_secs(3));
+        });
+        let id = rx.recv().unwrap();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || tx.send(info(HWND(id as _)).ours));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(1)), Ok(true));
     }
 }

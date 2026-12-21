@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import Panel from './Panel.svelte';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+const answers: Record<string, unknown> = { tray_icons: [], get_toggles: [], get_volume: { level: 50, muted: false } };
 const handlers = new Map<string, (e: { payload: unknown }) => void>();
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => {
@@ -14,7 +15,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 beforeEach(() => {
   handlers.clear();
-  vi.mocked(invoke).mockReset().mockImplementation(async (cmd: string) => (cmd === 'tray_icons' ? [] : null));
+  vi.mocked(invoke).mockReset().mockImplementation(async (cmd: string) => answers[cmd] ?? null);
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));

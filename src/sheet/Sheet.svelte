@@ -3,6 +3,8 @@
   import { DEFAULT_INK } from '../lib/inks';
   import ClockTile from '../tiles/ClockTile.svelte';
   import CalendarTile from '../tiles/CalendarTile.svelte';
+  import Music from '../music/Music.svelte';
+  import NowPlayingTile from '../tiles/NowPlayingTile.svelte';
   import PlaceholderTile from '../tiles/PlaceholderTile.svelte';
   import SystemTile from '../tiles/SystemTile.svelte';
   import TogglesTile from '../tiles/TogglesTile.svelte';
@@ -15,8 +17,14 @@
   ];
 
   let tab = $state<TabId>('home');
+  // the music view stands in for the Home tiles until Back or Esc
+  let music = $state(false);
 
-  const onkeydown = (e: KeyboardEvent) => e.key === 'Escape' && hideSheet();
+  const onkeydown = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    if (tab === 'home' && music) music = false;
+    else hideSheet();
+  };
   // the window is larger than the panel; a click on the empty part closes it like a click outside
   const onbackdrop = (e: MouseEvent) => e.target === e.currentTarget && hideSheet();
 </script>
@@ -38,11 +46,13 @@
     </div>
 
     <div class="grid" role="tabpanel">
-      {#if tab === 'home'}
+      {#if tab === 'home' && music}
+        <Music onback={() => (music = false)} />
+      {:else if tab === 'home'}
         <ClockTile />
         <PlaceholderTile title="Weather" />
         <CalendarTile />
-        <PlaceholderTile title="Now playing" span={2} />
+        <NowPlayingTile onopen={() => (music = true)} />
         <SystemTile />
         <TogglesTile />
       {:else if tab === 'phone'}

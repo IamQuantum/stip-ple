@@ -53,3 +53,52 @@ export const onTrayOpen = (cb: (open: boolean) => void) => listen<boolean>('tray
 /** What the Sheet's window shows: the Sheet itself, or the Background apps flyout. */
 export type PanelMode = 'sheet' | 'tray';
 export const onPanelMode = (cb: (m: PanelMode) => void) => listen<PanelMode>('panel-mode', (e) => cb(e.payload));
+
+/** The song on right now, from our player or another app; `own` marks ours. */
+export type NowPlaying = {
+  own: boolean;
+  title: string;
+  artist: string;
+  art: string | null;
+  playing: boolean;
+  position: number;
+  duration: number;
+};
+export const nowPlaying = (): Promise<NowPlaying | null> => invoke('now_playing');
+export const onNowPlaying = (cb: (n: NowPlaying | null) => void) =>
+  listen<NowPlaying | null>('now-playing', (e) => cb(e.payload));
+export const mediaToggle = (): Promise<void> => invoke('media_toggle');
+export const mediaNext = (): Promise<void> => invoke('media_next');
+export const mediaPrevious = (): Promise<void> => invoke('media_previous');
+
+export type Song = { id: string; title: string; artist: string; seconds: number; art: string | null };
+/** Our own player: the queue, and which song in it is on (`songs.length` once it has ended). */
+export type PlayerState = {
+  songs: Song[];
+  index: number;
+  status: 'idle' | 'loading' | 'playing' | 'paused';
+  position: number;
+  message: string | null;
+};
+export const searchSongs = (query: string): Promise<Song[]> => invoke('search_songs', { query });
+export const playerState = (): Promise<PlayerState> => invoke('player_state');
+export const onPlayer = (cb: (s: PlayerState) => void) => listen<PlayerState>('player', (e) => cb(e.payload));
+/** Plays a song now and keeps the queue after it. */
+export const playSong = (song: Song): Promise<void> => invoke('play_song', { song });
+export const queueSong = (song: Song): Promise<void> => invoke('queue_song', { song });
+export const queueJump = (index: number): Promise<void> => invoke('queue_jump', { index });
+export const queueRemove = (index: number): Promise<void> => invoke('queue_remove', { index });
+export const playerSeek = (seconds: number): Promise<void> => invoke('player_seek', { seconds });
+/** Replaces the queue. */
+export const playList = (songs: Song[], index: number): Promise<void> => invoke('play_list', { songs, index });
+
+/** The person's Google account, for their own YouTube playlists. */
+export type Account = 'not-set-up' | 'signed-out' | 'signed-in';
+export type Playlist = { id: string; title: string; count: number | null; art: string | null };
+export const getAccount = (): Promise<Account> => invoke('account');
+export const googleGuide = (): Promise<void> => invoke('google_guide');
+/** Opens Google's page in the browser; resolves once the person has signed in there. */
+export const googleSignIn = (): Promise<void> => invoke('google_sign_in');
+export const googleSignOut = (): Promise<void> => invoke('google_sign_out');
+export const getPlaylists = (): Promise<Playlist[]> => invoke('playlists');
+export const playlistSongs = (id: string): Promise<Song[]> => invoke('playlist_songs', { id });

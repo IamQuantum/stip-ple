@@ -1,0 +1,156 @@
+import { test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
+import { invoke } from '@tauri-apps/api/core';
+import Music from './Music.svelte';
+
+type Args = { query?: string; index?: number; song?: unknown };
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+const handlers = new Map<string, (e: { payload: unknown }) => void>();
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => {
+    handlers.set(name, cb);
+    return () => {};
+  }),
+}));
+
+const song = (title: string) => ({ id: `id-${title}`, title, artist: 'Arijit Singh', seconds: 268, art: null });
+const state = (songs: unknown[], index = 0) => ({ songs, index, status: 'playing', position: 0, message: null });
+let account = 'signed-out';
+let playlists: () => Promise<unknown>;
+let search: (query: string) => Promise<unknown>;
+const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
+const type = (value: string) => fireEvent.input(screen.getByRole('searchbox'), { target: { value } });
+
+beforeEach(() => {
+  handlers.clear();
+  account = 'signed-out';
+  playlists = async () => [{ id: 'LL', title: 'Liked', count: null, art: null }];
+  search = async (q) => [song(q)];
+  vi.mocked(invoke).mockReset().mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd === 'search_songs') return search((args as Args).query!);
+    if (cmd === 'account') return account;
+    if (cmd === 'playlists') return playlists();
+    if (cmd === 'playlist_songs') return [song('a'), song('b')];
+    if (cmd === 'google_sign_in') account = 'signed-in';
+    if (cmd === 'player_state') return state([]);
+    return null;
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+});
+afterEach(() => vi.useRealTimers());
+
+const open = async () => {
+  render(Music, { onback: vi.fn() });
+  await vi.advanceTimersByTimeAsync(0);
+};
+
+test('the search field has focus', async () => {
+  await open();
+  expect(screen.getByRole('searchbox')).toHaveFocus();
+});
+
+test('typing searches once after a pause', async () => {
+  await open();
+  await type('kes');
+  await vi.advanceTimersByTimeAsync(200);
+  await type('kesariya');
+  await vi.advanceTimersByTimeAsync(299);
+  expect(calls('search_songs')).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(calls('search_songs')).toEqual([{ query: 'kesariya' }]);
+  expect(screen.getByText('kesariya')).toBeInTheDocument();
+  expect(screen.getByText('4:28')).toBeInTheDocument();
+});
+
+test('a slow old answer does not replace a newer one', async () => {
+  let slow!: (v: unknown) => void;
+  search = (q) => (q === 'old' ? new Promise((r) => (slow = r)) : Promise.resolve([song(q)]));
+  await open();
+  await type('old');
+  await vi.advanceTimersByTimeAsync(300);
+  await type('new');
+  await vi.advanceTimersByTimeAsync(300);
+  slow([song('old')]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText('new')).toBeInTheDocument();
+  expect(screen.queryByText('old')).toBeNull();
+});
+
+test('click plays, plus queues', async () => {
+  await open();
+  await type('kesariya');
+  await vi.advanceTimersByTimeAsync(300);
+  await fireEvent.click(screen.getByRole('button', { name: 'Play kesariya by Arijit Singh' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Add kesariya to the queue' }));
+  expect(calls('play_song')).toEqual([{ song: song('kesariya') }]);
+  expect(calls('queue_song')).toEqual([{ song: song('kesariya') }]);
+});
+
+test('queue rows jump and remove', async () => {
+  await open();
+  handlers.get('player')!({ payload: state([song('a'), song('b'), song('c')], 1) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.queryByRole('button', { name: 'Jump to a' })).toBeNull(); // already played
+  expect(screen.getByRole('button', { name: 'Jump to b' })).toHaveAttribute('aria-current', 'true');
+  await fireEvent.click(screen.getByRole('button', { name: 'Jump to c' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove c from the queue' }));
+  expect(calls('queue_jump')).toEqual([{ index: 2 }]);
+  expect(calls('queue_remove')).toEqual([{ index: 2 }]);
+});
+
+test("a failed search says Can't reach YouTube Music", async () => {
+  search = () => Promise.reject('HTTP 500');
+  await open();
+  await type('x');
+  await vi.advanceTimersByTimeAsync(300);
+  expect(screen.getByRole('status')).toHaveTextContent("Can't reach YouTube Music");
+});
+
+test('no results says No songs found', async () => {
+  search = async () => [];
+  await open();
+  await type('x');
+  await vi.advanceTimersByTimeAsync(300);
+  expect(screen.getByRole('status')).toHaveTextContent('No songs found');
+});
+
+test('signed out shows Sign in, and signing in shows the playlists', async () => {
+  await open();
+  await fireEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls('google_sign_in')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Open Liked' })).toBeInTheDocument();
+});
+
+test('not set up links to the guide', async () => {
+  account = 'not-set-up';
+  await open();
+  await fireEvent.click(screen.getByRole('button', { name: 'Open the guide' }));
+  expect(calls('google_guide')).toHaveLength(1);
+});
+
+test('an expired sign-in says Sign in again and leaves the queue alone', async () => {
+  account = 'signed-in';
+  playlists = async () => {
+    account = 'signed-out';
+    throw 'Signed out';
+  };
+  await open();
+  handlers.get('player')!({ payload: state([song('a')]) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByRole('status')).toHaveTextContent('Sign in again');
+  expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Jump to a' })).toBeInTheDocument();
+});
+
+test('a playlist plays from the clicked song', async () => {
+  account = 'signed-in';
+  await open();
+  await fireEvent.click(screen.getByRole('button', { name: 'Open Liked' }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls('playlist_songs')).toEqual([{ id: 'LL' }]);
+  await fireEvent.click(screen.getByRole('button', { name: 'Play b by Arijit Singh' }));
+  expect(calls('play_list')).toEqual([{ songs: [song('a'), song('b')], index: 1 }]);
+  await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('button', { name: 'Open Liked' })).toBeInTheDocument();
+});
