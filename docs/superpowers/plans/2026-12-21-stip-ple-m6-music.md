@@ -136,7 +136,7 @@ UI (not on the boards; follows the tile style): one full-width card. Top: Back, 
 
 **Interfaces:**
 - Consumes: `http::{get, post}`, `Song`, `play_list`.
-- Produces: `#[derive(Serialize)] enum Account { NotSetUp, SignedOut, SignedIn }`; commands `account`, `google_sign_in`, `google_sign_out`, `playlists() -> Result<Vec<Playlist>, String>` (`Playlist { id, title, count, art }`, liked videos first as "Liked"), `playlist_songs(id) -> Result<Vec<Song>, String>`; pure `auth_url(...)`, `parse_redirect(request_line, state)`, `parse_playlist_items(json)`.
+- Produces: `#[derive(Serialize)] enum Account { NotSetUp, SignedOut, SignedIn }`; commands `account`, `google_sign_in`, `google_sign_out`, `playlists() -> Result<Vec<Playlist>, String>` (`Playlist { id, title, count, art }`, liked songs first), `playlist_songs(id) -> Result<Vec<Song>, String>`; pure `auth_url(...)`, `parse_redirect(request_line, state)`, `parse_playlist_items(json)`.
 
 Rules: the system browser opens Google's page; the answer comes to a one-time listener on `127.0.0.1` with a random port, closed after one answer or 3 minutes. PKCE (S256) and a random `state` are required. Scope: `https://www.googleapis.com/auth/youtube.readonly` only. The refresh token goes in Windows Credential Manager as `stip-ple/google`; the access token stays in memory. `invalid_grant` deletes the stored token and reports `SignedOut`. Signing out also revokes it at Google. Lists read every page (50 at a time); deleted and private videos are dropped; ` - Topic` is removed from artist names.
 

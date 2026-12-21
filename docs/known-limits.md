@@ -27,3 +27,4 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - The queue is not kept when stip·ple restarts, and nothing plays by itself after the last song.
 - While our own queue has a song, the Dot and the Now playing tile show that song, even when another app is playing.
 - Closing the Background apps flyout does not give the keyboard back to the last app, because that would close the menu an app has just opened.
+- "Liked songs" is YouTube Music's own list (`LM`). Google does not document that its API serves it, so it could stop working one day.

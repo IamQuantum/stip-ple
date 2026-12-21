@@ -21,6 +21,8 @@ use windows::core::{HSTRING, w};
 
 const SCOPE: &str = "https://www.googleapis.com/auth/youtube.readonly";
 const API: &str = "https://www.googleapis.com/youtube/v3";
+/// YouTube Music's own list of liked songs. "LL" is every liked video, Shorts included.
+const LIKED: &str = "LM";
 const FORM: &str = "application/x-www-form-urlencoded";
 const TOKEN_NAME: &str = "stip-ple/google";
 const GUIDE: &str = "https://github.com/IamQuantum/stip-ple/blob/main/docs/google-sign-in.md";
@@ -39,7 +41,7 @@ pub enum Account {
 pub struct Playlist {
     pub id: String,
     pub title: String,
-    /// None for the liked videos: Google does not say.
+    /// None for the liked songs: Google does not say.
     pub count: Option<u32>,
     pub art: Option<String>,
 }
@@ -374,8 +376,8 @@ fn get(url: &str) -> Result<Value, String> {
 
 fn read_playlists() -> Result<Vec<Playlist>, String> {
     let mut all = vec![Playlist {
-        id: "LL".into(),
-        title: "Liked".into(),
+        id: LIKED.into(),
+        title: "Liked songs".into(),
         count: None,
         art: None,
     }];
@@ -590,5 +592,29 @@ mod tests {
         assert_eq!(store::read(&name).as_deref(), Some("1//abc"));
         store::delete(&name);
         assert_eq!(store::read(&name), None);
+    }
+
+    #[test]
+    #[ignore = "needs a signed-in account"]
+    fn live_liked_songs_are_music() {
+        let start = Instant::now();
+        let songs = read_songs(LIKED).unwrap();
+        println!(
+            "{} songs in {} ms",
+            songs.len(),
+            start.elapsed().as_millis()
+        );
+        let mut other = 0;
+        for some in songs.chunks(50) {
+            let ids: Vec<&str> = some.iter().map(|s| s.id.as_str()).collect();
+            let v = get(&format!("{API}/videos?part=snippet&id={}", ids.join(","))).unwrap();
+            let items = v["items"].as_array().unwrap();
+            other += items
+                .iter()
+                .filter(|v| v["snippet"]["categoryId"] != "10")
+                .count();
+        }
+        println!("{other} not tagged as music");
+        assert!(!songs.is_empty() && other * 10 <= songs.len());
     }
 }
