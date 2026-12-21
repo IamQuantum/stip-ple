@@ -62,3 +62,34 @@ test('Esc goes back from the music before it closes the Sheet', async () => {
   await fireEvent.keyDown(window, { key: 'Escape' });
   expect(invoke).toHaveBeenCalledWith('hide_sheet');
 });
+
+const media = () => vi.mocked(invoke).mock.calls.map(([c]) => c).filter((c) => c.startsWith('media_'));
+
+test('Space plays or pauses, Ctrl and the arrows change the song', async () => {
+  render(Sheet);
+  await fireEvent.keyDown(window, { key: ' ' });
+  await fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true });
+  await fireEvent.keyDown(window, { key: 'ArrowLeft', ctrlKey: true });
+  await fireEvent.keyDown(window, { key: 'ArrowRight' });
+  await fireEvent.keyDown(window, { key: ' ', repeat: true }); // held down
+  expect(media()).toEqual(['media_toggle', 'media_next', 'media_previous']);
+});
+
+test('Space on a clicked button plays or pauses instead of pressing it again', async () => {
+  render(Sheet);
+  // false: the default action was prevented
+  expect(await fireEvent.keyDown(screen.getByRole('tab', { name: 'Notes' }), { key: ' ' })).toBe(false);
+  expect(media()).toEqual(['media_toggle']);
+});
+
+test('the search field keeps its keys once something is typed', async () => {
+  render(Sheet);
+  await fireEvent.click(screen.getByRole('button', { name: 'Search for a song' }));
+  const field = screen.getByRole('searchbox');
+  await fireEvent.keyDown(field, { key: ' ' });
+  expect(media()).toEqual(['media_toggle']);
+  await fireEvent.input(field, { target: { value: 'tum' } });
+  expect(await fireEvent.keyDown(field, { key: ' ' })).toBe(true);
+  await fireEvent.keyDown(field, { key: 'ArrowRight', ctrlKey: true });
+  expect(media()).toEqual(['media_toggle']);
+});

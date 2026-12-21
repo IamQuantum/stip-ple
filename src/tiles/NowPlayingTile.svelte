@@ -50,8 +50,8 @@
   }
 </script>
 
-{#snippet round(name: string, path: string, onclick: (() => void) | undefined, main = false)}
-  <button class={{ main }} aria-label={name} title={name} {onclick}>
+{#snippet round(name: string, path: string, onclick: (() => void) | undefined, keys = '', main = false)}
+  <button class={{ main }} aria-label={name} title={keys ? `${name} (${keys})` : name} {onclick}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={main ? 2.5 : 2} aria-hidden="true">
       <path d={path} />
     </svg>
@@ -95,9 +95,9 @@
     {/if}
     <div class="buttons">
       {#if song}
-        {@render round('Previous', 'M19 5 9 12l10 7V5zM5 5v14', mediaPrevious)}
-        {@render round(song.playing ? 'Pause' : 'Play', song.playing ? 'M8 5v14M16 5v14' : 'm7 4 13 8-13 8V4z', mediaToggle, true)}
-        {@render round('Next', 'm5 5 10 7-10 7V5zM19 5v14', mediaNext)}
+        {@render round('Previous', 'M19 5 9 12l10 7V5zM5 5v14', mediaPrevious, 'Ctrl + ←')}
+        {@render round(song.playing ? 'Pause' : 'Play', song.playing ? 'M8 5v14M16 5v14' : 'm7 4 13 8-13 8V4z', mediaToggle, 'Space', true)}
+        {@render round('Next', 'm5 5 10 7-10 7V5zM19 5v14', mediaNext, 'Ctrl + →')}
       {/if}
       {#if onopen}
         {@render round('Search for a song', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4', onopen)}

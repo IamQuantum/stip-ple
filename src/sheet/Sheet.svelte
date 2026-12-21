@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hideSheet, type TabId } from '../lib/ipc';
+  import { hideSheet, mediaNext, mediaPrevious, mediaToggle, type TabId } from '../lib/ipc';
   import { DEFAULT_INK } from '../lib/inks';
   import ClockTile from '../tiles/ClockTile.svelte';
   import CalendarTile from '../tiles/CalendarTile.svelte';
@@ -21,9 +21,18 @@
   let music = $state(false);
 
   const onkeydown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape') return;
-    if (tab === 'home' && music) music = false;
-    else hideSheet();
+    if (e.key === 'Escape') {
+      if (tab === 'home' && music) music = false;
+      else hideSheet();
+      return;
+    }
+    const act = e.ctrlKey ? { ArrowRight: mediaNext, ArrowLeft: mediaPrevious }[e.key] : e.key === ' ' ? mediaToggle : undefined;
+    // a field with text in it keeps its keys
+    const typing = e.target instanceof HTMLInputElement && e.target.value !== '';
+    if (!act || typing) return;
+    // Space would also press the button clicked last; Enter still does
+    e.preventDefault();
+    if (!e.repeat) act();
   };
   // the window is larger than the panel; a click on the empty part closes it like a click outside
   const onbackdrop = (e: MouseEvent) => e.target === e.currentTarget && hideSheet();
