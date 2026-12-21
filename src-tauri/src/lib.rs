@@ -11,7 +11,9 @@ mod network;
 mod now_playing;
 mod player;
 mod queue;
+mod seek;
 mod sheet;
+mod songs;
 pub mod taskbar;
 mod toggles;
 mod tray_data;
@@ -26,14 +28,20 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Emitter;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
 use windows::Win32::Foundation::POINT;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromWindow,
 };
-use windows::Win32::System::Power::POWERBROADCAST_SETTING;
-use windows::Win32::System::SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS;
+use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
+use windows::Win32::System::SystemServices::{
+    GUID_BATTERY_PERCENTAGE_REMAINING, GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    MOD_ALT, MOD_NOREPEAT, RegisterHotKey, VK_SPACE,
+};
 use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_WINDOW_HANDLE, WM_HOTKEY};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
 };
@@ -126,6 +134,12 @@ unsafe extern "system" fn bar_proc(
             }
         });
     }
+    if msg == WM_HOTKEY
+        && let Some(app) = APP.get()
+    {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || seek::toggle_seek(a));
+    }
     if msg == WM_WINDOWPOSCHANGED {
         let pos = unsafe { &*(lp.0 as *const WINDOWPOS) };
         let moved_or_sized = !pos.flags.contains(SWP_NOMOVE | SWP_NOSIZE);
@@ -151,6 +165,11 @@ unsafe extern "system" fn bar_proc(
     }
     if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_POWERSETTINGCHANGE {
         let s = unsafe { &*(lp.0 as *const POWERBROADCAST_SETTING) };
+        if s.PowerSetting == GUID_BATTERY_PERCENTAGE_REMAINING
+            && let Some(app) = APP.get()
+        {
+            let _ = app.emit("power", meters::power_now());
+        }
         if s.PowerSetting == GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS {
             let data =
                 unsafe { std::slice::from_raw_parts(s.Data.as_ptr(), s.DataLength as usize) };
@@ -245,7 +264,11 @@ pub fn run() {
             google::google_sign_out,
             google::playlists,
             google::playlist_songs,
-            google::google_guide
+            google::google_guide,
+            seek::seek,
+            seek::seek_open,
+            seek::seek_icon,
+            seek::toggle_seek
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -282,6 +305,15 @@ pub fn run() {
                     ON_AC.store(meters::power().1, Ordering::Relaxed);
                     unsafe {
                         let _ = SetWindowSubclass(hwnd, Some(bar_proc), 1, 0);
+                        // on battery, PBT_APMPOWERSTATUSCHANGE does not come for every percent
+                        let _ = RegisterPowerSettingNotification(
+                            HANDLE(hwnd.0),
+                            &GUID_BATTERY_PERCENTAGE_REMAINING,
+                            DEVICE_NOTIFY_WINDOW_HANDLE,
+                        );
+                        // Windows releases it when the bar's window goes
+                        let keys = MOD_ALT | MOD_NOREPEAT;
+                        let _ = RegisterHotKey(Some(hwnd), 1, keys, VK_SPACE.0 as u32);
                     }
                 }
                 let h = handle.clone();

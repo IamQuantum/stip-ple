@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hideSheet, mediaNext, mediaPrevious, mediaToggle, type TabId } from '../lib/ipc';
+  import { hideSheet, mediaNext, mediaPrevious, mediaToggle, toggleSeek, type TabId } from '../lib/ipc';
   import { DEFAULT_INK } from '../lib/inks';
   import ClockTile from '../tiles/ClockTile.svelte';
   import CalendarTile from '../tiles/CalendarTile.svelte';
@@ -80,7 +80,7 @@
     <section class="tile ask">
       <span class="dots star" aria-hidden="true">✳</span>
       <input aria-label="Ask Claude" placeholder="Ask Claude…" disabled />
-      <span class="seek">ALT + SPACE · SEEK</span>
+      <button class="seek" aria-label="Search (Alt + Space)" onclick={toggleSeek}>ALT + SPACE · SEEK</button>
     </section>
   </div>
 </div>
@@ -150,6 +150,8 @@
     font: 15px 'Inter', sans-serif;
   }
   .seek {
+    border: none;
+    cursor: pointer;
     height: 44px;
     padding: 0 16px;
     border-radius: 22px;

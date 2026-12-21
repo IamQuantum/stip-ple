@@ -1,20 +1,12 @@
-//! The play queue: which song is on, what comes next, and what to do when one fails.
+//! The play queue: which song is on, what comes next, and when to give up.
 
 use crate::ytmusic::Song;
-
-#[derive(PartialEq, Debug)]
-pub enum OnFail {
-    Retry,
-    Skip,
-    Stop,
-}
 
 #[derive(Default)]
 pub struct Queue {
     pub songs: Vec<Song>,
     pub index: usize,
     ticket: u64,
-    retried: bool,
     failures: u32,
 }
 
@@ -36,7 +28,6 @@ impl Queue {
     fn go(&mut self, index: usize) {
         self.index = index;
         self.ticket += 1;
-        self.retried = false;
     }
 
     /// Plays a song right away, keeping the rest of the queue after it.
@@ -92,23 +83,24 @@ impl Queue {
         }
     }
 
-    /// The current song could not play: try it once more with a fresh link, then skip it.
-    /// Three broken songs in a row mean the problem is not the songs.
-    pub fn failed(&mut self) -> OnFail {
-        if !self.retried {
-            self.retried = true;
-            return OnFail::Retry;
-        }
+    /// Leaves a song that cannot be played. False after three in a row: then the problem is
+    /// not the songs.
+    pub fn skip(&mut self) -> bool {
         self.failures += 1;
         if self.failures >= 3 {
-            OnFail::Stop
-        } else {
-            OnFail::Skip
+            return false;
         }
+        self.next();
+        true
+    }
+
+    /// The next `n` songs after the current one.
+    pub fn ahead(&self, n: usize) -> &[Song] {
+        let from = (self.index + 1).min(self.songs.len());
+        &self.songs[from..(from + n).min(self.songs.len())]
     }
 
     pub fn played(&mut self) {
-        self.retried = false;
         self.failures = 0;
     }
 }
@@ -204,25 +196,25 @@ mod tests {
     }
 
     #[test]
-    fn failed_song_retries_once_then_skips() {
-        let mut q = q(&["a", "b", "c"], 0);
-        assert_eq!(q.failed(), OnFail::Retry);
-        assert_eq!(q.failed(), OnFail::Skip);
-        q.next();
-        assert_eq!(q.failed(), OnFail::Retry);
+    fn three_failures_in_a_row_stop() {
+        let mut q = q(&["a", "b", "c", "d"], 0);
+        assert!(q.skip());
+        assert!(q.skip());
+        assert!(!q.skip());
+        assert_eq!(now(&q), "c");
         q.played();
-        assert_eq!(q.failed(), OnFail::Retry);
+        assert!(q.skip());
     }
 
     #[test]
-    fn three_failures_in_a_row_stop() {
+    fn the_songs_ahead_end_with_the_queue() {
         let mut q = q(&["a", "b", "c", "d"], 0);
-        for _ in 0..2 {
-            assert_eq!(q.failed(), OnFail::Retry);
-            assert_eq!(q.failed(), OnFail::Skip);
-            q.next();
-        }
-        assert_eq!(q.failed(), OnFail::Retry);
-        assert_eq!(q.failed(), OnFail::Stop);
+        assert_eq!(q.ahead(2).len(), 2);
+        q.jump(2);
+        assert_eq!(q.ahead(2)[0].id, "d");
+        q.jump(3);
+        assert!(q.ahead(2).is_empty());
+        q.next();
+        assert!(q.ahead(2).is_empty());
     }
 }

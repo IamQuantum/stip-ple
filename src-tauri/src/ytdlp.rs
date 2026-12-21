@@ -73,22 +73,52 @@ pub fn ensure() -> Result<PathBuf, String> {
     Ok(to)
 }
 
+/// Why a song did not come.
+#[derive(PartialEq, Debug, Clone)]
+pub enum Trouble {
+    /// The connection: trying again later can help.
+    Connection,
+    /// The song itself.
+    Song(String),
+}
+
+/// What yt-dlp's error text means.
+fn trouble(stderr: &str) -> Trouble {
+    let network = [
+        "Unable to download",
+        "Unable to connect",
+        "timed out",
+        "TransportError",
+        "getaddrinfo",
+        "HTTP Error 5",
+    ];
+    // YouTube answered and said no: an outdated yt-dlp fails like this
+    let refused = stderr.contains("HTTP Error 4");
+    if !refused && network.iter().any(|n| stderr.contains(n)) {
+        return Trouble::Connection;
+    }
+    Trouble::Song("YouTube refused this song".into())
+}
+
 /// Runs yt-dlp without a console window and returns what it printed; killed after `limit`.
-fn run(exe: &Path, args: &[&str], limit: Duration) -> Result<String, String> {
+fn run(exe: &Path, args: &[&str], limit: Duration) -> Result<String, Trouble> {
     let mut child = Command::new(exe)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
-        .map_err(|e| format!("Can't start yt-dlp: {e}"))?;
-    let mut out = child.stdout.take().unwrap();
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = out.read_to_string(&mut text);
-        text
-    });
+        .map_err(|e| Trouble::Song(format!("Can't start yt-dlp: {e}")))?;
+    fn reader(mut from: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
+        std::thread::spawn(move || {
+            let mut text = Vec::new();
+            let _ = from.read_to_end(&mut text);
+            String::from_utf8_lossy(&text).into_owned()
+        })
+    }
+    let out = reader(child.stdout.take().unwrap());
+    let err = reader(child.stderr.take().unwrap());
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -103,15 +133,14 @@ fn run(exe: &Path, args: &[&str], limit: Duration) -> Result<String, String> {
                     .stderr(Stdio::null())
                     .status();
                 let _ = child.wait();
-                return Err("yt-dlp took too long".into());
+                return Err(Trouble::Connection);
             }
         }
     };
-    let text = reader.join().unwrap_or_default();
     if status.success() {
-        Ok(text)
+        Ok(out.join().unwrap_or_default())
     } else {
-        Err("YouTube refused this song".into())
+        Err(trouble(&err.join().unwrap_or_default()))
     }
 }
 
@@ -133,20 +162,20 @@ fn update(exe: &Path) -> bool {
 }
 
 /// The Opus link of a song. Blocking, for a worker thread.
-pub fn resolve(id: &str) -> Result<String, String> {
+pub fn resolve(id: &str) -> Result<String, Trouble> {
     if !valid_id(id) {
-        return Err("Not a YouTube song".into());
+        return Err(Trouble::Song("Not a YouTube song".into()));
     }
-    let exe = ensure()?;
+    let exe = ensure().map_err(|_| Trouble::Connection)?;
     let page = format!("https://music.youtube.com/watch?v={id}");
-    // 251 is Opus, which Windows streams; without a JavaScript runtime yt-dlp picks a route
+    // 251 is Opus, which Windows plays; without a JavaScript runtime yt-dlp picks a route
     // whose links work, the default one answers 403
     let args = [
         "--ignore-config",
         "--no-js-runtimes",
         "--no-playlist",
         "--socket-timeout",
-        "15",
+        "5", // a lost packet otherwise costs 15 s
         "-q",
         "--no-warnings",
         "-f",
@@ -161,10 +190,14 @@ pub fn resolve(id: &str) -> Result<String, String> {
         if link.starts_with("https://") {
             Ok(link.to_string())
         } else {
-            Err("YouTube gave no link".into())
+            Err(Trouble::Song("YouTube gave no link".into()))
         }
     };
-    link().or_else(|e: String| if update(&exe) { link() } else { Err(e) })
+    match link() {
+        // an outdated yt-dlp fails like this too
+        Err(Trouble::Song(_)) if update(&exe) => link(),
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -178,6 +211,17 @@ mod tests {
         assert!(!valid_id("--exec=calc"));
         assert!(!valid_id(""));
         assert!(!valid_id("khnokW3Mw245"));
+    }
+
+    #[test]
+    fn a_bad_connection_is_not_a_bad_song() {
+        let slow = "ERROR: [youtube] x: Unable to download API page: ('Connection to www.youtube.com timed out.";
+        assert_eq!(trouble(slow), Trouble::Connection);
+        let old =
+            trouble("ERROR: [youtube] x: Unable to download API page: HTTP Error 403: Forbidden");
+        assert!(matches!(old, Trouble::Song(_)));
+        let gone = trouble("ERROR: [youtube] x: This video is unavailable");
+        assert!(matches!(gone, Trouble::Song(_)));
     }
 
     #[test]

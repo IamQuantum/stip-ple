@@ -1,11 +1,12 @@
-//! The bar's own player: Windows' MediaPlayer fed with YouTube Music links. The current and the
-//! next song are always loaded together, so one runs into the other without a gap.
+//! The bar's own player: Windows' MediaPlayer fed with songs already on disk. The current and
+//! the next song are always loaded together, so one runs into the other without a gap.
 
-use crate::queue::{OnFail, Queue};
-use crate::ytdlp;
+use crate::queue::Queue;
+use crate::songs;
+use crate::ytdlp::Trouble;
 use crate::ytmusic::Song;
 use serde::Serialize;
-use std::net::ToSocketAddrs;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -52,13 +53,8 @@ enum Cmd {
     Next,
     Previous,
     Seek(f64),
-    /// A link arrived for the song asked for in that load.
-    Linked {
-        load: u64,
-        id: String,
-        next: bool,
-        link: std::result::Result<String, String>,
-    },
+    /// A song is on disk, or not.
+    Fetched(String, std::result::Result<(), Trouble>),
     /// From Windows' player; `load` tells events of an older song list apart.
     Advanced(u64),
     Ended(u64),
@@ -76,17 +72,29 @@ fn span(s: f64) -> TimeSpan {
     }
 }
 
-/// Each song sits on its own server, and the first lookup of a new name can fail. Windows'
-/// player gives up on that at once, so look the name up here first; Windows remembers it.
-fn find_server(link: &str) {
-    let Some(host) = link.split('/').nth(2) else {
-        return;
-    };
-    for _ in 0..6 {
-        if (host, 443).to_socket_addrs().is_ok() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(400));
+/// How many songs after the current one are fetched in advance.
+const AHEAD: usize = 2;
+
+#[derive(PartialEq, Debug)]
+enum Step {
+    Again(Duration),
+    Skip,
+    /// Give up until Play is pressed again.
+    Stop,
+}
+
+/// What to do after a song has failed `tries` times.
+fn step(why: &Trouble, tries: u32) -> Step {
+    match why {
+        Trouble::Song(_) => Step::Skip,
+        // about four minutes in all
+        Trouble::Connection if tries <= 10 => Step::Again(Duration::from_secs(match tries {
+            0 | 1 => 1,
+            2 => 5,
+            3 => 10,
+            _ => 30,
+        })),
+        Trouble::Connection => Step::Stop,
     }
 }
 
@@ -101,14 +109,18 @@ struct Engine {
     ticket: u64,
     player: Option<MediaPlayer>,
     list: Option<MediaPlaybackList>,
-    /// The upcoming song already asked for, so it is fetched once.
+    /// The upcoming song that is loaded behind the current one.
     next_id: Option<String>,
-    /// Fetches of the upcoming song that failed.
-    next_failures: u32,
+    /// The current song plays as soon as it is on disk.
+    waiting: bool,
+    fetching: HashSet<String>,
+    /// Songs that cannot be had, and why.
+    bad: HashMap<String, String>,
+    tries: HashMap<String, u32>,
     /// The loaded song has been heard: from here on a pause is a real one.
     started: bool,
     want_playing: bool,
-    /// Where to continue after a fresh link, in seconds.
+    /// Where to start the current song, in seconds.
     resume_at: f64,
     message: Option<String>,
 }
@@ -173,71 +185,166 @@ impl Engine {
         });
     }
 
-    fn fetch(&self, song: &Song, next: bool) {
-        let (tx, load, id) = (self.tx.clone(), self.load, song.id.clone());
+    fn fetch(&mut self, id: &str, wait: Duration) {
+        if !self.fetching.insert(id.into()) {
+            return;
+        }
+        let (tx, id) = (self.tx.clone(), id.to_string());
         std::thread::spawn(move || {
-            let link = ytdlp::resolve(&id);
-            if let Ok(link) = &link {
-                find_server(link);
-            }
-            let _ = tx.send(Cmd::Linked {
-                load,
-                id,
-                next,
-                link,
-            });
+            std::thread::sleep(wait);
+            let got = songs::fetch(&id);
+            let _ = tx.send(Cmd::Fetched(id, got));
         });
     }
 
-    /// Silences the old song and asks for the current one's link; closes the player at the end.
+    /// Silences the old song and readies the current one; closes the player at the end.
     fn load_current(&mut self) {
         self.load += 1;
         self.ticket = self.queue.ticket();
         self.next_id = None;
-        self.next_failures = 0;
         self.started = false;
         self.list = None;
         if let Some(p) = &self.player {
             let _ = p.Pause();
             let _ = p.SetSource(None);
         }
-        match self.queue.current() {
-            Some(song) => self.fetch(song, false),
-            None => {
-                if let Some(p) = self.player.take() {
-                    let _ = p.Close();
-                }
-                self.resume_at = 0.0;
+        self.waiting = self.queue.current().is_some();
+        if let Some(song) = self.queue.current() {
+            self.tries.remove(&song.id);
+        } else {
+            if let Some(p) = self.player.take() {
+                let _ = p.Close();
             }
+            self.resume_at = 0.0;
+        }
+    }
+
+    /// Starts the current song when it is there, and fetches what is missing: the current song
+    /// first, then the ones after it, one at a time.
+    fn prepare(&mut self) {
+        while self.waiting
+            && let Some(id) = self.queue.current().map(|s| s.id.clone())
+        {
+            if let Some(why) = self.bad.get(&id).cloned() {
+                self.leave(why);
+            } else if songs::path(&id).exists() {
+                self.waiting = false;
+                if let Err(e) = self.start() {
+                    self.broken(&id, e.message());
+                }
+            } else {
+                self.fetch(&id, Duration::ZERO);
+                return;
+            }
+        }
+        let missing = |s: &&Song| !self.bad.contains_key(&s.id) && !songs::path(&s.id).exists();
+        let next = self.queue.ahead(AHEAD).iter().find(missing);
+        if let Some(id) = next.map(|s| s.id.clone())
+            && self.fetching.is_empty()
+        {
+            self.fetch(&id, Duration::ZERO);
+        }
+    }
+
+    /// Goes on to the next song, or stops when too many failed in a row.
+    fn leave(&mut self, why: String) {
+        let title = self.queue.current().map(|s| s.title.clone());
+        self.message = Some(format!("Skipped {}: {why}", title.unwrap_or_default()));
+        if self.queue.skip() {
+            self.resume_at = 0.0;
+            self.load_current();
+        } else {
+            self.stop(why);
+        }
+    }
+
+    fn stop(&mut self, why: String) {
+        self.message = Some(why);
+        self.want_playing = false;
+        self.waiting = false;
+        self.list = None;
+        self.next_id = None;
+    }
+
+    /// Windows cannot play the file: fetch it once more, then count the song as bad.
+    fn broken(&mut self, id: &str, why: String) {
+        let tries = self.tries.entry(id.into()).or_default();
+        *tries += 1;
+        if *tries > 1 {
+            self.bad.insert(id.into(), why);
+        }
+        self.list = None;
+        self.next_id = None;
+        if let Some(p) = &self.player {
+            let _ = p.SetSource(None);
+        }
+        let _ = std::fs::remove_file(songs::path(id));
+        self.waiting = true;
+    }
+
+    fn fetched(&mut self, id: String, got: std::result::Result<(), Trouble>) {
+        self.fetching.remove(&id);
+        let current = self.waiting && self.queue.current().is_some_and(|s| s.id == id);
+        let Err(why) = got else {
+            self.tries.remove(&id);
+            return;
+        };
+        let tries = self.tries.entry(id.clone()).or_default();
+        *tries += 1;
+        match step(&why, *tries) {
+            Step::Again(wait) => {
+                if current {
+                    self.message = Some("Waiting for the connection…".into());
+                }
+                if current || self.queue.ahead(AHEAD).iter().any(|s| s.id == id) {
+                    self.fetch(&id, wait);
+                }
+            }
+            Step::Skip => {
+                let Trouble::Song(why) = why else { return };
+                self.bad.insert(id, why);
+            }
+            Step::Stop if current => self.stop("No connection to YouTube".into()),
+            Step::Stop => {} // asked for again when its turn comes
         }
     }
 
     /// Keeps the song after the current one loaded, whatever was done to the queue.
     fn sync_next(&mut self) {
         let Some(list) = &self.list else { return };
-        let upcoming = self.queue.upcoming().cloned();
+        let ready = |s: &&Song| songs::path(&s.id).exists();
+        let upcoming = self.queue.upcoming().filter(ready).cloned();
         if upcoming.as_ref().map(|s| &s.id) == self.next_id.as_ref() {
             return;
         }
-        if let Ok(items) = list.Items() {
-            while items.Size().is_ok_and(|n| n > 1) && items.RemoveAtEnd().is_ok() {}
-        }
+        let Ok(items) = list.Items() else { return };
+        while items.Size().is_ok_and(|n| n > 1) && items.RemoveAtEnd().is_ok() {}
         self.next_id = upcoming.as_ref().map(|s| s.id.clone());
-        if let Some(song) = upcoming {
-            self.fetch(&song, true);
+        if let Some(song) = upcoming
+            && let Ok(item) = Self::item(&song)
+        {
+            let _ = items.Append(&item);
         }
     }
 
-    /// Asks for the upcoming song again, twice at most; after that it loads when its turn comes.
-    fn next_failed(&mut self) {
-        self.next_failures += 1;
-        if self.next_failures <= 2 {
-            self.next_id = None;
-        }
+    /// Keeps the files of the songs around the current one.
+    fn tidy(&self) {
+        let from = self
+            .queue
+            .index
+            .saturating_sub(1)
+            .min(self.queue.songs.len());
+        let near = self.queue.songs[from..].iter().take(AHEAD + 2);
+        let ids: Vec<&str> = near
+            .map(|s| s.id.as_str())
+            .chain(self.fetching.iter().map(String::as_str))
+            .collect();
+        songs::keep_only(&ids);
     }
 
-    fn item(song: &Song, link: &str) -> Result<MediaPlaybackItem> {
-        let source = MediaSource::CreateFromUri(&Uri::CreateUri(&HSTRING::from(link))?)?;
+    fn item(song: &Song) -> Result<MediaPlaybackItem> {
+        let file = HSTRING::from(songs::path(&song.id).as_path());
+        let source = MediaSource::CreateFromUri(&Uri::CreateUri(&file)?)?;
         let item = MediaPlaybackItem::Create(&source)?;
         let show = item.GetDisplayProperties()?;
         show.SetType(MediaPlaybackType::Music)?;
@@ -278,7 +385,7 @@ impl Engine {
         Ok(p)
     }
 
-    fn start(&mut self, link: &str) -> Result<()> {
+    fn start(&mut self) -> Result<()> {
         let Some(song) = self.queue.current().cloned() else {
             return Ok(());
         };
@@ -287,7 +394,7 @@ impl Engine {
         }
         let p = self.player.clone().unwrap();
         let list = MediaPlaybackList::new()?;
-        list.Items()?.Append(&Self::item(&song, link)?)?;
+        list.Items()?.Append(&Self::item(&song)?)?;
 
         let load = self.load;
         let tx = self.tx.clone();
@@ -328,31 +435,6 @@ impl Engine {
         if self.want_playing { p.Play() } else { Ok(()) }
     }
 
-    fn current_failed(&mut self, why: String) {
-        let at = self.position();
-        match self.queue.failed() {
-            OnFail::Retry => {
-                self.resume_at = at.max(self.resume_at);
-                self.load_current();
-            }
-            OnFail::Skip => {
-                let title = self
-                    .queue
-                    .current()
-                    .map(|s| s.title.clone())
-                    .unwrap_or_default();
-                self.message = Some(format!("Skipped {title}: {why}"));
-                self.queue.next();
-            }
-            OnFail::Stop => {
-                self.message = Some(why);
-                self.want_playing = false;
-                self.list = None;
-                self.next_id = None;
-            }
-        }
-    }
-
     fn handle(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::Play(song) => {
@@ -384,7 +466,11 @@ impl Engine {
                         };
                     }
                     // stopped after errors: try again
-                    _ if self.want_playing && self.message.take().is_some() => self.load_current(),
+                    _ if self.want_playing && !self.waiting => {
+                        self.message = None;
+                        self.bad.clear();
+                        self.load_current();
+                    }
                     _ => {}
                 }
             }
@@ -405,37 +491,11 @@ impl Engine {
                 }
                 _ => self.resume_at = to.max(0.0),
             },
-            Cmd::Linked { load, .. } if load != self.load => return,
-            Cmd::Linked {
-                next: false, link, ..
-            } => match link.and_then(|l| self.start(&l).map_err(|e| e.message())) {
-                Ok(()) => {}
-                Err(why) => self.current_failed(why),
-            },
-            Cmd::Linked {
-                next: true,
-                id,
-                link,
-                ..
-            } => {
-                match (&self.list, self.queue.upcoming(), link) {
-                    (Some(list), Some(song), Ok(link)) if song.id == id => {
-                        if let (Ok(items), Ok(item)) = (list.Items(), Self::item(song, &link))
-                            && items.Size().is_ok_and(|n| n == 1)
-                        {
-                            let _ = items.Append(&item);
-                        }
-                        return;
-                    }
-                    (Some(_), Some(song), Err(_)) if song.id == id => self.next_failed(),
-                    _ => return, // the queue changed meanwhile
-                }
-            }
+            Cmd::Fetched(id, got) => self.fetched(id, got),
             Cmd::Advanced(load) if load == self.load => {
                 self.queue.next();
                 self.ticket = self.queue.ticket(); // already playing: nothing to load
                 self.next_id = None;
-                self.next_failures = 0;
                 self.want_playing = true;
                 if let Some(list) = &self.list {
                     let _ = list.Items().and_then(|i| i.RemoveAt(0));
@@ -450,13 +510,13 @@ impl Engine {
                     .list
                     .as_ref()
                     .and_then(|l| l.Items().ok()?.GetAt(0).ok());
-                if first.as_ref() == Some(&item) {
-                    self.current_failed("YouTube stopped the song".into());
-                } else {
-                    if let Some(items) = self.list.as_ref().and_then(|l| l.Items().ok()) {
-                        let _ = items.RemoveAtEnd();
-                    }
-                    self.next_failed();
+                // the song behind it is looked at when its turn comes
+                if first.as_ref() == Some(&item)
+                    && let Some(id) = self.queue.current().map(|s| s.id.clone())
+                {
+                    self.resume_at = self.position();
+                    self.load += 1;
+                    self.broken(&id, "Windows can't play it".into());
                 }
             }
             Cmd::Changed(load) if load == self.load => {
@@ -483,7 +543,9 @@ impl Engine {
         if self.queue.ticket() != self.ticket {
             self.resume_at = 0.0;
             self.load_current();
+            self.tidy();
         }
+        self.prepare();
         self.sync_next();
         self.tell();
     }
@@ -503,7 +565,10 @@ fn spawn(muted: bool, notify: Box<dyn Fn(PlayerState) + Send>) -> Sender<Cmd> {
             player: None,
             list: None,
             next_id: None,
-            next_failures: 0,
+            waiting: false,
+            fetching: HashSet::new(),
+            bad: HashMap::new(),
+            tries: HashMap::new(),
             started: false,
             want_playing: false,
             resume_at: 0.0,
@@ -605,6 +670,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_bad_connection_waits_and_a_bad_song_is_skipped() {
+        let bad = Trouble::Song("x".into());
+        assert_eq!(step(&bad, 1), Step::Skip);
+        let offline = Trouble::Connection;
+        assert!((1..=10).all(|n| matches!(step(&offline, n), Step::Again(_))));
+        assert_eq!(step(&offline, 11), Step::Stop);
+    }
+
+    #[test]
     #[ignore = "needs the internet and a sound device; plays muted"]
     fn live_gapless() {
         let song = |id: &str, seconds| Song {
@@ -625,7 +699,7 @@ mod tests {
             let start = Instant::now();
             loop {
                 let s = states
-                    .recv_timeout(Duration::from_secs(25))
+                    .recv_timeout(Duration::from_secs(40))
                     .unwrap_or_else(|_| panic!("waiting for {what}"));
                 eprintln!(
                     "{:>5} ms {} {:?} {:.2} {:?}",
@@ -646,7 +720,15 @@ mod tests {
         ))
         .unwrap();
         until("the first song", &|s| s.status == Status::Playing);
-        std::thread::sleep(Duration::from_secs(7)); // the next song's link
+        let start = Instant::now();
+        while !songs::path("ZFZM6jDTWd4").exists() {
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "the next song never came"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        std::thread::sleep(Duration::from_secs(1)); // Windows opens it
         tx.send(Cmd::Seek(333.6)).unwrap();
         let took = until("the second song", &|s| {
             s.index == 1 && s.status == Status::Playing
@@ -679,13 +761,60 @@ mod tests {
             art: None,
         };
         tx.send(Cmd::Play(song)).unwrap();
-        tx.send(Cmd::Seek(100.0)).unwrap(); // before the link is there, like a retry
+        tx.send(Cmd::Seek(100.0)).unwrap(); // before the song is there
         loop {
-            let s = states.recv_timeout(Duration::from_secs(25)).unwrap();
+            let s = states.recv_timeout(Duration::from_secs(40)).unwrap();
             if s.status == Status::Playing {
                 assert!((99.0..103.0).contains(&s.position), "{}", s.position);
                 return;
             }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the internet and a sound device; plays muted"]
+    fn live_next_songs_are_ready() {
+        let song = |id: &str| Song {
+            id: id.into(),
+            title: id.into(),
+            artist: String::new(),
+            seconds: 300,
+            art: None,
+        };
+        let (out, states) = channel();
+        let tx = spawn(
+            true,
+            Box::new(move |s| {
+                let _ = out.send(s);
+            }),
+        );
+        let ids = ["khnokW3Mw24", "ZFZM6jDTWd4", "Jb6gcoR266U"];
+        tx.send(Cmd::List(ids.map(song).to_vec(), 0)).unwrap();
+        let playing = |index: usize| {
+            let start = Instant::now();
+            loop {
+                let s = states.recv_timeout(Duration::from_secs(40)).unwrap();
+                assert!(s.message.is_none(), "{:?}", s.message);
+                if s.index == index && s.status == Status::Playing {
+                    return start.elapsed();
+                }
+            }
+        };
+        println!("first song after {:?}", playing(0));
+        let start = Instant::now();
+        while !ids.iter().all(|id| songs::path(id).exists()) {
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "the next two never came"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        println!("next two on disk after {:?}", start.elapsed());
+        for index in [1, 2] {
+            tx.send(Cmd::Next).unwrap();
+            let took = playing(index);
+            println!("Next took {took:?}");
+            assert!(took < Duration::from_secs(1));
         }
     }
 }

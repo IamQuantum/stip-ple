@@ -32,3 +32,11 @@ test('shows the Sheet, and the Background apps flyout when asked', async () => {
   await settle();
   expect(screen.getByRole('tablist')).toBeInTheDocument();
 });
+
+test('shows Seek when asked', async () => {
+  render(Panel);
+  await settle();
+  handlers.get('panel-mode')!({ payload: 'seek' });
+  await settle();
+  expect(screen.getByRole('combobox')).toHaveFocus();
+});

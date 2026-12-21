@@ -1,7 +1,7 @@
 //! HTTPS requests through Windows' own client. Errors name the host only: links and tokens
 //! must never reach a log or the screen.
 
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 use std::time::Duration;
 use windows::Foundation::Uri;
 use windows::Storage::Streams::DataReader;
@@ -11,9 +11,19 @@ use windows::core::HSTRING;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 
+/// One client for all requests, so they share open connections.
+fn client() -> windows::core::Result<HttpClient> {
+    static CLIENT: OnceLock<HttpClient> = OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c.clone());
+    }
+    let new = HttpClient::new()?;
+    Ok(CLIENT.get_or_init(|| new).clone())
+}
+
 fn send(
     url: &str,
-    bearer: Option<&str>,
+    header: Option<(&str, &str)>,
     body: Option<(&str, &str)>,
     timeout: Duration,
 ) -> Result<(u16, Vec<u8>), String> {
@@ -31,11 +41,8 @@ fn send(
             &HSTRING::from("User-Agent"),
             &HSTRING::from("Mozilla/5.0"),
         )?;
-        if let Some(t) = bearer {
-            headers.TryAppendWithoutValidation(
-                &HSTRING::from("Authorization"),
-                &HSTRING::from(format!("Bearer {t}")),
-            )?;
+        if let Some((name, value)) = header {
+            headers.TryAppendWithoutValidation(&HSTRING::from(name), &HSTRING::from(value))?;
         }
         if let Some((kind, text)) = body {
             req.SetContent(
@@ -46,7 +53,7 @@ fn send(
                 )?,
             )?;
         }
-        let op = HttpClient::new()?.SendRequestAsync(&req)?;
+        let op = client()?.SendRequestAsync(&req)?;
         let (tx, rx) = mpsc::channel();
         op.when(move |r| {
             let _ = tx.send(r);
@@ -74,10 +81,18 @@ pub fn get(url: &str, bearer: Option<&str>) -> Result<Vec<u8>, String> {
 }
 
 pub fn get_within(url: &str, bearer: Option<&str>, timeout: Duration) -> Result<Vec<u8>, String> {
-    match send(url, bearer, None, timeout)? {
+    let token = bearer.map(|t| format!("Bearer {t}"));
+    let header = token.as_deref().map(|t| ("Authorization", t));
+    match send(url, header, None, timeout)? {
         (200..=299, body) => Ok(body),
         (code, _) => Err(format!("HTTP {code}")),
     }
+}
+
+/// `size` bytes from `from` on, with the status: 206, or 416 past the end.
+pub fn part(url: &str, from: u64, size: u64) -> Result<(u16, Vec<u8>), String> {
+    let range = format!("bytes={from}-{}", from + size - 1);
+    send(url, Some(("Range", &range)), None, TIMEOUT)
 }
 
 pub fn post(url: &str, content_type: &str, body: &str) -> Result<(u16, String), String> {

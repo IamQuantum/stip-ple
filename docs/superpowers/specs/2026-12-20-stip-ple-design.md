@@ -129,7 +129,7 @@ Each card is its own rounded tile. The Ask Claude bar sits at the bottom of the 
 | Notes | Capture | Screenshot and screen recording | Windows capture APIs |
 | Claude | Chat | Conversation with Claude, which can also take actions | Claude Code, signed in with Aditya’s subscription |
 
-**Search (Alt + Space)**: apps, Settings pages and files. It runs entirely on the laptop, never through Claude, with no web results. File search goes through Windows Search, so it follows Aditya’s current settings (indexing off).
+**Search (Alt + Space)**: apps, Settings pages and files. It runs entirely on the laptop, never through Claude, with no web results. File search matches names in the user’s own folders (Desktop, Documents, Downloads, Pictures, Music, Videos, OneDrive). It reads those folders each time it opens, because Windows Search took 4 to 8 seconds with indexing off.
 
 **Settings (for the bar only)**: accent colour, dark or light, which tabs show, lyrics on or off, auto-start, the search shortcut.
 
@@ -169,7 +169,7 @@ The core’s modules each own one job and sleep when idle. Lines down show which
 
 - Tauri 2, Rust core, Svelte UI, WebView2 (already part of Windows 11).
 - The bar registers as a Windows app bar, so windows don’t sit under it, and the stock taskbar is hidden.
-- Now playing and the pop-up replacement use Windows’ own media and audio APIs, so the bar controls Tide or any other player. The built-in player finds songs with ytmusicapi-style search, gets Opus streams with yt-dlp and plays them with Windows’ own MediaPlayer, preloading the next song so there is no gap. With a one-time setup it also shows the owner’s YouTube playlists through Google’s official sign-in (read-only).
+- Now playing and the pop-up replacement use Windows’ own media and audio APIs, so the bar controls Tide or any other player. The built-in player finds songs with ytmusicapi-style search, gets Opus streams with yt-dlp and plays them with Windows’ own MediaPlayer, fetching each song whole and the next two ahead, so there is no gap and a weak connection does not cut songs off. With a one-time setup it also shows the owner’s YouTube playlists through Google’s official sign-in (read-only).
 - Phone features go through KDE Connect; the bar never talks to the phone itself.
 - Claude runs as the Claude Code command-line tool, signed in with Aditya’s subscription. The bar shows its replies and asks Aditya before risky actions.
 - Everything Aditya types into the bar (notes, to-dos, clipboard history, settings) stays in one local file.
