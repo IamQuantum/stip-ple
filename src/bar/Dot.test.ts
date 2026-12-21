@@ -10,7 +10,12 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 
 const handlers: Record<string, (e: { payload: unknown }) => void> = {};
 const emit = (name: string, payload: unknown) => handlers[name]?.({ payload });
-const timeLayer = () => screen.getByText(formatTime(new Date()));
+const timeLayer = () => screen.getByText(formatTime(new Date())).closest('.fade') as HTMLElement;
+// the Dot asks once for the song that is already playing
+const asked = () => vi.mocked(invoke).mock.calls.filter(([c]) => c !== 'now_playing');
+const song = (title: string, playing = true) => ({
+  own: true, title, artist: 'Arijit Singh', art: null, playing, position: 0, duration: 200,
+});
 
 beforeEach(() => {
   vi.mocked(invoke).mockClear();
@@ -26,8 +31,7 @@ afterEach(() => vi.useRealTimers());
 test('clicking the Dot toggles the Sheet once', async () => {
   render(Dot);
   await fireEvent.click(screen.getByRole('button'));
-  expect(invoke).toHaveBeenCalledTimes(1);
-  expect(invoke).toHaveBeenCalledWith('toggle_sheet');
+  expect(asked()).toEqual([['toggle_sheet']]);
 });
 
 test('hover only animates', async () => {
@@ -35,7 +39,7 @@ test('hover only animates', async () => {
   const dot = screen.getByRole('button');
   await fireEvent.mouseEnter(dot);
   expect(dot).toHaveClass('hovering');
-  expect(invoke).not.toHaveBeenCalled();
+  expect(asked()).toEqual([]);
 });
 
 test('shows the time', () => {
@@ -134,4 +138,30 @@ test('while pulsing the time is hidden from screen readers', async () => {
   expect(timeLayer()).toHaveAttribute('aria-hidden', 'true');
   await vi.advanceTimersByTimeAsync(2000);
   expect(timeLayer()).not.toHaveAttribute('aria-hidden');
+});
+
+test('shows the playing song beside the time, and only while it plays', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('now-playing', song('Kesariya'));
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(timeLayer()).toHaveTextContent('Kesariya');
+  emit('now-playing', song('Kesariya', false));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(timeLayer()).not.toHaveTextContent('Kesariya');
+});
+
+test('a new song pulses, the same song does not', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  const dot = screen.getByRole('button');
+  emit('now-playing', song('Kesariya'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(dot).toHaveClass('pulsing');
+  expect(screen.getByLabelText('Now playing Kesariya by Arijit Singh')).toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(2000);
+  emit('now-playing', song('Kesariya', false));
+  emit('now-playing', song('Kesariya'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(dot).not.toHaveClass('pulsing');
 });

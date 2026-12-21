@@ -8,25 +8,51 @@
   const muted = $derived('muted' in pulse && !!pulse.muted);
   const name = $derived(pulse.kind === 'volume' ? 'Volume' : pulse.kind === 'brightness' ? 'Brightness' : 'Charging');
   const short = $derived(pulse.kind === 'volume' ? 'VOL' : pulse.kind === 'brightness' ? 'BRI' : 'CHG');
-  const label = $derived(muted ? `${name} muted` : `${name} ${Math.round(pulse.level)}%`);
-  const row = $derived(dotRow(16, muted ? 0 : dotsForPercent(pulse.level, 16)));
+  const level = $derived('level' in pulse ? pulse.level : 0);
+  const label = $derived(muted ? `${name} muted` : `${name} ${Math.round(level)}%`);
+  const row = $derived(dotRow(16, muted ? 0 : dotsForPercent(level, 16)));
 </script>
 
+{#if pulse.kind === 'song'}
+<span class="pulse" aria-label={`Now playing ${pulse.title}${pulse.artist && ` by ${pulse.artist}`}`}>
+  <span class="live"></span>
+  <span class="song">{pulse.title}</span>
+  <span class="song artist">{pulse.artist}</span>
+</span>
+{:else}
 <span class="pulse" aria-label={label}>
   <span class="name">{short}</span>
   {#if pulse.kind === 'charging'}
-    <ChargeRing level={pulse.level} />
+    <ChargeRing {level} />
   {:else}
     <span class="row">{#each row as d}<span class="d {d}"></span>{/each}</span>
   {/if}
-  <span class="dots value">{muted ? 'MUTE' : Math.round(pulse.level)}</span>
+  <span class="dots value">{muted ? 'MUTE' : Math.round(level)}</span>
 </span>
+{/if}
 
 <style>
   .pulse {
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  .live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ink-accent);
+  }
+  .song {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: 600 13px 'Inter', sans-serif;
+  }
+  .artist {
+    max-width: 160px;
+    font-weight: 400;
+    color: var(--ink-sub);
   }
   .name {
     font-family: 'Space Mono', monospace;

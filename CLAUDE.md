@@ -23,7 +23,7 @@ stip·ple is a Nothing OS-inspired top bar that replaces the Windows 11 taskbar 
 
 ## Stack
 
-Tauri 2 · Rust core (`windows` crate) · Svelte 5 + TypeScript + Vite · Vitest · SQLite (from Milestone 5) · libmpv + yt-dlp (Milestone 6) · KDE Connect (Milestone 7) · Claude Code CLI (Milestone 8).
+Tauri 2 · Rust core (`windows` crate) · Svelte 5 + TypeScript + Vite · Vitest · SQLite (from Milestone 5) · Windows MediaPlayer + yt-dlp (Milestone 6) · KDE Connect (Milestone 7) · Claude Code CLI (Milestone 8).
 
 ## Commands (after Milestone 1, Task 1)
 

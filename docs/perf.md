@@ -15,6 +15,8 @@ Release build, Sheet closed, 60 seconds idle, then a 30-second CPU sample. Memor
 | 2026-12-20 | Milestone 2 (meters, window dots, Core Audio, key hook, WMI worker, Toggles) | 7 | 127 MB | 393 MB | 0.13 s |
 | 2026-12-20 | Bar redesign (full-width bar, window icons and names, network and power events) | 7 | 123 MB | 395 MB | 0.13 s |
 | 2026-12-20 | Milestone 3 (tray host, Background apps flyout in the Sheet window) | 7 | 122 MB | 393 MB | 0.11 s |
+| 2026-12-21 | Milestone 6 (music player), nothing played | 7 | 123 MB | 403 MB | 0.08 s |
+| 2026-12-21 | Milestone 6, a song playing, Sheet closed | 7 | 163 MB | 496 MB | 0.39 s |
 
 Machine: ASUS ROG Strix G16, Windows 11 26H2 (26300), 2560×1600 at 150%.
 

@@ -18,3 +18,13 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Apps that started earlier add their icons again when stip·ple asks (it does at startup and once more two seconds later). An app that ignores the request shows up only when it next changes its icon or tooltip.
 - Balloon notifications from tray apps are not shown.
 - Restarting Explorer while stip·ple runs has not been tested yet.
+
+## Music
+
+- Songs come from YouTube Music through yt-dlp. YouTube's terms do not allow this kind of access, and it can stop working whenever YouTube changes something. stip·ple then updates yt-dlp (at most once a day) and tries again.
+- The first song takes about 3 to 6 seconds to start, and the very first one longer, because yt-dlp (24 MB) is downloaded then. Songs after it are loaded ahead and follow without a gap.
+- Songs with an age limit, or not available in your country, are skipped with a message.
+- The queue is not kept when stip·ple restarts, and nothing plays by itself after the last song.
+- While our own queue has a song, the Dot and the Now playing tile show that song, even when another app is playing.
+- Closing the Background apps flyout does not give the keyboard back to the last app, because that would close the menu an app has just opened.
+- "Liked songs" is YouTube Music's own list (`LM`). Google does not document that its API serves it, so it could stop working one day.
