@@ -504,8 +504,7 @@ pub fn toggle_seek(app: AppHandle) {
         return;
     };
     load(&app);
-    sheet::set_mode(&app, Mode::Seek);
-    sheet::show_at(&w, geometry::seek_rect(m));
+    sheet::open_as(&app, &w, Mode::Seek, geometry::seek_rect(m));
 }
 
 #[cfg(test)]

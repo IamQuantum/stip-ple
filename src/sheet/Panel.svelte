@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onPanelMode, type PanelMode } from '../lib/ipc';
+  import { tick } from 'svelte';
+  import { onPanelMode, panelReady, type PanelMode } from '../lib/ipc';
   import Seek from '../seek/Seek.svelte';
   import Tray from '../tray/Tray.svelte';
   import Sheet from './Sheet.svelte';
@@ -8,7 +9,12 @@
   let mode = $state<PanelMode>('sheet');
 
   $effect(() => {
-    const off = onPanelMode((m) => (mode = m));
+    const off = onPanelMode(async (m) => {
+      mode = m;
+      await tick();
+      // the second frame starts once the first, with the new view, is drawn
+      requestAnimationFrame(() => requestAnimationFrame(() => panelReady(m)));
+    });
     return () => void off.then((f) => f());
   });
 </script>

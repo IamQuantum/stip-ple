@@ -23,10 +23,9 @@ pub fn toggle_tray(app: AppHandle) {
         let _ = app.emit("tray", tray_host::items());
     }
     tray_host::raise();
-    sheet::set_mode(&app, Mode::Tray);
     if let Some((bar, scale)) = *app.state::<SheetState>().bar.lock().unwrap() {
         let r = geometry::tray_rect(&bar, scale, tray_host::items().len());
-        sheet::show_at(&w, r);
+        sheet::open_as(&app, &w, Mode::Tray, r);
     }
 }
 

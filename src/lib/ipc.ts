@@ -52,6 +52,8 @@ export const hideTray = (): Promise<void> => invoke('hide_tray');
 export const onTrayOpen = (cb: (open: boolean) => void) => listen<boolean>('tray-open', (e) => cb(e.payload));
 /** What the Sheet's window shows: the Sheet itself, the Background apps flyout, or Seek. */
 export type PanelMode = 'sheet' | 'tray' | 'seek';
+/** The view for `mode` is on the page: the window may be seen now. */
+export const panelReady = (mode: PanelMode): Promise<void> => invoke('panel_ready', { mode });
 export const onPanelMode = (cb: (m: PanelMode) => void) => listen<PanelMode>('panel-mode', (e) => cb(e.payload));
 
 /** The song on right now, from our player or another app; `own` marks ours. */

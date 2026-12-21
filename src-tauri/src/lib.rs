@@ -227,6 +227,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sheet::toggle_sheet,
             sheet::hide_sheet,
+            sheet::panel_ready,
             meters::read_meters,
             window_list::list_windows,
             window_list::focus_window,

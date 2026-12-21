@@ -9,7 +9,9 @@ use tauri::{
 
 use crate::geometry::{self, Rect};
 use crate::{seek, window_list};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 /// Clicking the Dot while the Sheet is open first blurs the Sheet (hiding it), then toggles.
@@ -28,7 +30,7 @@ pub fn should_open(visible: bool, since_blur_hide: Option<Duration>) -> bool {
     !visible && since_blur_hide.is_none_or(|d| d > BLUR_GRACE)
 }
 
-#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
     Sheet,
@@ -56,14 +58,45 @@ pub fn set_mode(app: &AppHandle, mode: Mode) {
     let _ = app.emit("tray-open", mode == Mode::Tray);
 }
 
-/// Moves the window there, shows it and gives it the keyboard.
-pub fn show_at(w: &WebviewWindow, r: Rect) {
+/// Hides the window from view while Windows still treats it as open, so the page can draw.
+fn cloak(w: &WebviewWindow, on: bool) {
+    if let Ok(h) = w.hwnd() {
+        let on = windows::core::BOOL::from(on);
+        let _ = unsafe { DwmSetWindowAttribute(h, DWMWA_CLOAK, (&raw const on).cast(), 4) };
+    }
+}
+
+/// Counts openings, so that an old timer does not reveal a newer one too early.
+static OPENING: AtomicU64 = AtomicU64::new(0);
+
+/// Opens the window there as `mode` and gives it the keyboard. It stays out of sight until the
+/// page has drawn (`panel_ready`): before that it still holds the picture of what it showed last.
+pub fn open_as(app: &AppHandle, w: &WebviewWindow, mode: Mode, r: Rect) {
+    let mine = OPENING.fetch_add(1, Ordering::SeqCst) + 1;
+    cloak(w, true);
     let _ = w.set_size(PhysicalSize::new(r.width() as u32, r.height() as u32));
     let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
+    // after the resize, or the page draws the new view at the old size
+    set_mode(app, mode);
     let _ = w.show();
     // the bar never holds focus, so a plain focus request can be refused
     if let Ok(h) = w.hwnd() {
         window_list::force_foreground(h);
+    }
+    // a page that is stuck must not leave an invisible window with the keyboard
+    let w = w.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        if OPENING.load(Ordering::SeqCst) == mine {
+            cloak(&w, false);
+        }
+    });
+}
+
+#[tauri::command]
+pub fn panel_ready(app: AppHandle, mode: Mode) {
+    if let Some(w) = window(&app).filter(|_| mode == self::mode()) {
+        cloak(&w, false);
     }
 }
 
@@ -127,12 +160,8 @@ pub fn toggle_sheet(app: AppHandle) {
     if (visible && mode() != Mode::Sheet)
         || should_open(visible, since_blur_hide(&app, Mode::Sheet))
     {
-        set_mode(&app, Mode::Sheet);
-        place(&app);
-        let _ = w.show();
-        // the bar never holds focus, so a plain focus request can be refused
-        if let Ok(h) = w.hwnd() {
-            window_list::force_foreground(h);
+        if let Some((bar, scale)) = *app.state::<SheetState>().bar.lock().unwrap() {
+            open_as(&app, &w, Mode::Sheet, geometry::sheet_rect(&bar, scale));
         }
     } else {
         hide(&app, &w);
