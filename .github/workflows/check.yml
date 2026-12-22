@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: mkdir dist # Tauri wants the folder to be there
-      - run: cargo test --locked --lib
+      - run: cargo test --locked --lib -- --skip live_ # those need a laptop
         working-directory: src-tauri
   advisories:
     runs-on: ubuntu-latest
