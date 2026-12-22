@@ -19,6 +19,11 @@
   <span class="song">{pulse.title}</span>
   <span class="song artist">{pulse.artist}</span>
 </span>
+{:else if pulse.kind === 'phone'}
+<span class="pulse" aria-label={`New from ${pulse.app}`}>
+  <span class="live"></span>
+  <span class="name">{pulse.app}</span>
+</span>
 {:else}
 <span class="pulse" aria-label={label}>
   <span class="name">{short}</span>

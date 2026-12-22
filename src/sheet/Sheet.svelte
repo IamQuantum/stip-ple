@@ -1,12 +1,16 @@
 <script lang="ts">
   import { hideSheet, mediaNext, mediaPrevious, mediaToggle, toggleSeek, type TabId } from '../lib/ipc';
   import { DEFAULT_INK } from '../lib/inks';
+  import ClipboardTile from '../tiles/ClipboardTile.svelte';
   import ClockTile from '../tiles/ClockTile.svelte';
   import CalendarTile from '../tiles/CalendarTile.svelte';
   import Music from '../music/Music.svelte';
+  import NoteTile from '../tiles/NoteTile.svelte';
   import NowPlayingTile from '../tiles/NowPlayingTile.svelte';
+  import PhoneTab from '../tiles/PhoneTab.svelte';
   import PlaceholderTile from '../tiles/PlaceholderTile.svelte';
   import SystemTile from '../tiles/SystemTile.svelte';
+  import TodoTile from '../tiles/TodoTile.svelte';
   import TogglesTile from '../tiles/TogglesTile.svelte';
 
   const TABS: [TabId, string][] = [
@@ -27,8 +31,10 @@
       return;
     }
     const act = e.ctrlKey ? { ArrowRight: mediaNext, ArrowLeft: mediaPrevious }[e.key] : e.key === ' ' ? mediaToggle : undefined;
-    // a field with text in it keeps its keys
-    const typing = e.target instanceof HTMLInputElement && e.target.value !== '';
+    // a field with text in it, a note and a tick box keep their keys
+    const t = e.target;
+    const typing =
+      t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && (t.type === 'checkbox' || t.value !== ''));
     if (!act || typing) return;
     // Space would also press the button clicked last; Enter still does
     e.preventDefault();
@@ -65,13 +71,11 @@
         <SystemTile />
         <TogglesTile />
       {:else if tab === 'phone'}
-        <PlaceholderTile title="Phone" tall />
-        <PlaceholderTile title="Notifications" span={2} tall />
-        <PlaceholderTile title="Actions" tall />
+        <PhoneTab />
       {:else if tab === 'notes'}
-        <PlaceholderTile title="To-do" span={2} tall />
-        <PlaceholderTile title="Quick note" tall />
-        <PlaceholderTile title="Clipboard" tall />
+        <TodoTile />
+        <NoteTile />
+        <ClipboardTile />
       {:else}
         <PlaceholderTile title="Claude" span={4} tall />
       {/if}

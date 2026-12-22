@@ -1,19 +1,23 @@
 mod appbar;
 mod audio;
 mod brightness;
+mod clipboard;
 mod geometry;
 mod google;
 mod http;
 mod icons;
+mod kdeconnect;
 mod keys;
 mod meters;
 mod network;
 mod now_playing;
+mod phone;
 mod player;
 mod queue;
 mod seek;
 mod sheet;
 mod songs;
+mod store;
 pub mod taskbar;
 mod toggles;
 mod tray_data;
@@ -269,7 +273,22 @@ pub fn run() {
             seek::seek,
             seek::seek_open,
             seek::seek_icon,
-            seek::toggle_seek
+            seek::toggle_seek,
+            store::todos,
+            store::todo_add,
+            store::todo_set,
+            store::todo_remove,
+            store::note,
+            store::note_save,
+            clipboard::clips,
+            clipboard::clip_copy,
+            clipboard::clipboard_settings,
+            clipboard::capture,
+            kdeconnect::phone,
+            kdeconnect::phone_seen,
+            kdeconnect::phone_ring,
+            kdeconnect::phone_send_file,
+            kdeconnect::phone_share_clipboard
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -293,6 +312,7 @@ pub fn run() {
             keys::install(&handle);
             network::watch(&handle);
             now_playing::watch(&handle);
+            kdeconnect::start(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {

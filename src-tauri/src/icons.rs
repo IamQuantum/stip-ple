@@ -106,6 +106,10 @@ pub fn stencil(rgba: &mut [u8], width: u32, height: u32) {
 fn exe_path(h: HWND) -> Option<String> {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    process_path(pid)
+}
+
+pub(crate) fn process_path(pid: u32) -> Option<String> {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
     let mut buf = [0u16; 1024];
     let mut len = buf.len() as u32;

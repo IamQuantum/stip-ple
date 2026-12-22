@@ -10,7 +10,7 @@ Only Milestone 1 has a detailed plan so far: `2026-12-20-stip-ple-m1-foundation.
 | 2 | System | System meters, toggles (Wi-Fi, Bluetooth, Do not disturb, Night light), volume and brightness sliders, Pulses that replace the Windows volume/brightness pop-ups, the charging Pulse, window dots, hiding while an app is fullscreen | Replacing the Windows pop-ups cleanly |
 | 3 | Tray | Every app's tray icon shows on the right of the bar, with left/right click and menus working (VPN must work) | The hardest Windows work in the project; study YASB's MIT-licensed method first |
 | 4 | Seek | Alt + Space opens the floating search: apps, Settings pages, files by name in the user's own folders; offline only | Taking over Alt + Space reliably |
-| 5 | Notes | To-do, quick note, clipboard history and screenshot / screen recording, saved in one local SQLite file | Clipboard history privacy (never leaves the laptop) |
+| 5 | Notes | To-do and quick note in one local SQLite file; Windows' clipboard history; screenshot and recording through Snipping Tool | Clipboard history privacy (never leaves the laptop) |
 | 6 | Music | Now playing for any player (Windows media controls), the built-in YouTube Music player (search, queue, gapless, own playlists). Built before Milestones 4 and 5. Weather and optional lyrics are still to come, in their own plan | yt-dlp breaking when YouTube changes; keep it updatable |
 | 7 | Phone | Phone battery, WhatsApp/Instagram/Gmail/call notifications with dots and Pulses, ring phone, send file, share clipboard, via KDE Connect | KDE Connect's interface on Windows |
 | 8 | Claude | The Claude tab and the Ask bar run Claude Code with Aditya's subscription; risky actions ask first | Permission rules; check the subscription terms first |

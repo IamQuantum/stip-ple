@@ -11,8 +11,8 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 const handlers: Record<string, (e: { payload: unknown }) => void> = {};
 const emit = (name: string, payload: unknown) => handlers[name]?.({ payload });
 const timeLayer = () => screen.getByText(formatTime(new Date())).closest('.fade') as HTMLElement;
-// the Dot asks once for the song that is already playing
-const asked = () => vi.mocked(invoke).mock.calls.filter(([c]) => c !== 'now_playing');
+// the Dot asks once for the song that is already playing, and for the phone
+const asked = () => vi.mocked(invoke).mock.calls.filter(([c]) => c !== 'now_playing' && c !== 'phone');
 const song = (title: string, playing = true) => ({
   own: true, title, artist: 'Arijit Singh', art: null, playing, position: 0, duration: 200,
 });
@@ -164,4 +164,30 @@ test('a new song pulses, the same song does not', async () => {
   emit('now-playing', song('Kesariya'));
   await vi.advanceTimersByTimeAsync(0);
   expect(dot).not.toHaveClass('pulsing');
+});
+
+const phone = (unread: string[]) => ({ link: 'on', name: 'Phone', battery: null, alerts: [], unread });
+
+test('something new on the phone pulses with the app only', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('phone-alert', { app: 'WHATSAPP' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByRole('button')).toHaveClass('pulsing');
+  expect(screen.getByLabelText('New from WHATSAPP')).toHaveTextContent('WHATSAPP');
+});
+
+test('one dot per app with something new, three at most', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector('.unread')).toBeNull();
+  emit('phone', phone(['GMAIL', 'WHATSAPP', 'CALL', 'INSTAGRAM']));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByLabelText('4 apps with unread notifications').children).toHaveLength(3);
+  emit('phone', phone(['GMAIL']));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByLabelText('1 app with unread notifications').children).toHaveLength(1);
+  emit('phone', phone([]));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector('.unread')).toBeNull();
 });

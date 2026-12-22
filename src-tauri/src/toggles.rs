@@ -147,7 +147,7 @@ fn do_not_disturb() -> Option<bool> {
     (status == 0 && size == 4).then(|| u32::from_le_bytes(buf) != 0)
 }
 
-fn open_settings(page: &str) {
+pub(crate) fn open_settings(page: &str) {
     unsafe {
         ShellExecuteW(
             None,

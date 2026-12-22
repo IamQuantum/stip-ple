@@ -38,3 +38,19 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - The list is read each time Seek opens, so a file made while it is open shows up the next time.
 - Alt + Space no longer opens the window menu (move, size, close) of other apps. If another program already holds Alt + Space, Seek opens only from the label on Home.
 - Seek does nothing while a fullscreen app hides the bar.
+
+## Notes
+
+- The clipboard card shows Windows' own clipboard history: at most 25 items, and unpinned ones are gone after a restart. Pin items, delete them or see files with Windows + V. If history is off, the card offers the Windows page that turns it on.
+- Text a password manager marks as private never reaches the history, so it never shows in the card.
+- Screenshot and Record press Windows' own shortcuts (Windows + Shift + S and R); Snipping Tool then saves to `Pictures\Screenshots` and `Videos\Screen Recordings` and copies the picture to the clipboard.
+- To-dos and the note are kept in `%APPDATA%\stip-ple\stip-ple.db`. There is one note, and no formatting.
+
+## Phone
+
+- Needs KDE Connect on the phone and the laptop, paired, on the same Wi-Fi. With more than one paired phone, only the first is used.
+- Only WhatsApp, Instagram, Gmail and calls are shown, the four newest. The time is when stip·ple saw a notification arrive, so ones that were already on the phone have none.
+- A ringing call only pulses. KDE Connect does not say when a call is answered, so only a missed call gets a row, and it stays until the phone disconnects or newer ones push it out.
+- Notifications the phone marks as silent get a row but no Pulse or dot.
+- After sign-in, or when KDE Connect closes, stip·ple looks for it every 30 seconds for five minutes; after that only when the Phone tab opens.
+- Which programs run on the laptop is not checked: any program of the same user can talk on KDE Connect's bus, and so could send a made-up alert.

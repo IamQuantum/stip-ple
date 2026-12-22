@@ -114,3 +114,42 @@ export const seekIcon = (target: string): Promise<string | null> => invoke('seek
 export const toggleSeek = (): Promise<void> => invoke('toggle_seek');
 /** The list has more in it than before: ask again. */
 export const onSeekReady = (cb: () => void) => listen('seek-ready', cb);
+
+/** A to-do; lists come back open ones first. Every call rejects with a short reason. */
+export type Todo = { id: number; text: string; done: boolean };
+export const todos = (): Promise<Todo[]> => invoke('todos');
+export const todoAdd = (text: string): Promise<Todo[]> => invoke('todo_add', { text });
+export const todoSet = (id: number, done: boolean): Promise<Todo[]> => invoke('todo_set', { id, done });
+export const todoRemove = (id: number): Promise<Todo[]> => invoke('todo_remove', { id });
+export const note = (): Promise<string> => invoke('note');
+export const noteSave = (text: string): Promise<void> => invoke('note_save', { text });
+
+/** An item of Windows' clipboard history; `text` is null for a picture. */
+export type Clip = { id: string; text: string | null };
+/** null: clipboard history is off. */
+export const clips = (): Promise<Clip[] | null> => invoke('clips');
+/** false: the item is no longer in the history. */
+export const clipCopy = (id: string): Promise<boolean> => invoke('clip_copy', { id });
+export const clipboardSettings = (): Promise<void> => invoke('clipboard_settings');
+/** Closes the Sheet and starts Snipping Tool: a rectangle screenshot, or a screen recording. */
+export const capture = (video: boolean): Promise<void> => invoke('capture', { video });
+
+/** The phone as KDE Connect sees it. off: KDE Connect isn't running; away: the phone isn't connected to it. */
+export type PhoneState = {
+  link: 'off' | 'away' | 'on';
+  name: string;
+  battery: { level: number; charging: boolean } | null;
+  /** The newest four, newest first; `time` is null for what was on the phone already. */
+  alerts: { id: string; app: string; text: string; time: string | null }[];
+  /** Apps with something new since the Phone tab was last open, newest first. */
+  unread: string[];
+};
+export const phone = (): Promise<PhoneState> => invoke('phone');
+export const onPhone = (cb: (s: PhoneState) => void) => listen<PhoneState>('phone', (e) => cb(e.payload));
+/** Something new from one of the apps shown, or a call. */
+export const onPhoneAlert = (cb: (app: string) => void) => listen<{ app: string }>('phone-alert', (e) => cb(e.payload.app));
+export const phoneSeen = (): Promise<void> => invoke('phone_seen');
+/** These reject with a short reason. */
+export const phoneRing = (): Promise<void> => invoke('phone_ring');
+export const phoneSendFile = (): Promise<void> => invoke('phone_send_file');
+export const phoneShareClipboard = (): Promise<void> => invoke('phone_share_clipboard');

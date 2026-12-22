@@ -58,6 +58,13 @@ pub fn set_mode(app: &AppHandle, mode: Mode) {
     let _ = app.emit("tray-open", mode == Mode::Tray);
 }
 
+/// Tells the page whether it can be seen: hiding the window alone doesn't, and its timers go on.
+fn page_visible(w: &WebviewWindow, on: bool) {
+    let _ = w.with_webview(move |v| {
+        let _ = unsafe { v.controller().SetIsVisible(on) };
+    });
+}
+
 /// Hides the window from view while Windows still treats it as open, so the page can draw.
 fn cloak(w: &WebviewWindow, on: bool) {
     if let Ok(h) = w.hwnd() {
@@ -73,11 +80,17 @@ static OPENING: AtomicU64 = AtomicU64::new(0);
 /// page has drawn (`panel_ready`): before that it still holds the picture of what it showed last.
 pub fn open_as(app: &AppHandle, w: &WebviewWindow, mode: Mode, r: Rect) {
     let mine = OPENING.fetch_add(1, Ordering::SeqCst) + 1;
+    // an open window can be revealed a frame before the new view: open it from hidden, as always
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+    }
     cloak(w, true);
     let _ = w.set_size(PhysicalSize::new(r.width() as u32, r.height() as u32));
     let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
     // after the resize, or the page draws the new view at the old size
     set_mode(app, mode);
+    // after the mode, or a view that is on its way out thinks it was opened
+    page_visible(w, true);
     let _ = w.show();
     // the bar never holds focus, so a plain focus request can be refused
     if let Ok(h) = w.hwnd() {
@@ -114,6 +127,7 @@ pub fn since_blur_hide(app: &AppHandle, mode: Mode) -> Option<Duration> {
 pub fn hide(app: &AppHandle, w: &WebviewWindow) {
     let focused = window_list::is_ours(unsafe { GetForegroundWindow() });
     let _ = w.hide();
+    page_visible(w, false);
     match mode() {
         Mode::Tray => {
             let _ = app.emit("tray-open", false);
@@ -134,6 +148,7 @@ pub fn hide(app: &AppHandle, w: &WebviewWindow) {
 pub fn hide_after_opening(app: &AppHandle) {
     if let Some(w) = window(app) {
         let _ = w.hide();
+        page_visible(&w, false);
         set_mode(app, Mode::Sheet);
     }
 }
@@ -178,11 +193,14 @@ pub fn hide_sheet(app: AppHandle) {
 /// Hide the Sheet whenever it loses focus (a click on the desktop or another window).
 pub fn hide_on_blur(app: &AppHandle) {
     let Some(w) = window(app) else { return };
+    page_visible(&w, false); // it starts closed
     let handle = app.clone();
     w.on_window_event(move |e| {
+        // our own window in front: this window was just reopened, not left
         if let WindowEvent::Focused(false) = e
             && let Some(w) = window(&handle)
             && w.is_visible().unwrap_or(false)
+            && !window_list::is_ours(unsafe { GetForegroundWindow() })
         {
             *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() =
                 Some((Instant::now(), mode()));

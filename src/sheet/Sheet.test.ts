@@ -3,7 +3,13 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { invoke } from '@tauri-apps/api/core';
 import Sheet from './Sheet.svelte';
 
-const answers: Record<string, unknown> = { get_volume: { level: 50, muted: false }, get_toggles: [] };
+const answers: Record<string, unknown> = {
+  get_volume: { level: 50, muted: false },
+  get_toggles: [],
+  todos: [{ id: 1, text: 'Milk', done: false }],
+  note: '',
+  clips: [],
+};
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async (c: string) => answers[c]) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
 
@@ -98,4 +104,13 @@ test('the Seek button opens Seek', async () => {
   render(Sheet);
   await fireEvent.click(screen.getByRole('button', { name: 'Search (Alt + Space)' }));
   expect(invoke).toHaveBeenCalledWith('toggle_seek');
+});
+
+test('Space in a note or on a tick box leaves the music alone', async () => {
+  render(Sheet);
+  await fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await fireEvent.keyDown(screen.getByRole('textbox', { name: 'Quick note' }), { key: ' ' })).toBe(true);
+  expect(await fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Milk' }), { key: ' ' })).toBe(true);
+  expect(media()).toEqual([]);
 });
