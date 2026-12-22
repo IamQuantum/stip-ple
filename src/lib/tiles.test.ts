@@ -10,16 +10,19 @@ const at = (boxes: Box[], id: string) => {
 };
 function sound(tab: TabId, boxes: Box[]) {
   expect(boxes.map((b) => b.id).sort()).toEqual(BOARDS[tab].map((t) => t.id).sort());
+  // one expect for all: thousands of them are slow
   const taken = new Set<string>();
-  for (const b of boxes) {
+  const wrong = boxes.filter((b) => {
     const [w, h] = BOARDS[tab].find((t) => t.id === b.id)!.least;
-    expect(b.w >= w && b.h >= h && b.x >= 0 && b.y >= 0 && b.x + b.w <= COLUMNS, JSON.stringify(b)).toBe(true);
+    let ok = b.w >= w && b.h >= h && b.x >= 0 && b.y >= 0 && b.x + b.w <= COLUMNS;
     for (let x = b.x; x < b.x + b.w; x++)
       for (let y = b.y; y < b.y + b.h; y++) {
-        expect(taken.has(`${x},${y}`), JSON.stringify(boxes)).toBe(false);
+        ok &&= !taken.has(`${x},${y}`);
         taken.add(`${x},${y}`);
       }
-  }
+    return !ok;
+  });
+  expect(wrong, JSON.stringify(boxes)).toEqual([]);
 }
 
 test('every tab starts as designed', () => {
