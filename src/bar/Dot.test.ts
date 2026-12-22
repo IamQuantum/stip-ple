@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import Dot from './Dot.svelte';
+import { prefs } from '../lib/settings.svelte';
 import { formatTime } from '../lib/clock';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(() => Promise.resolve()) }));
@@ -26,7 +27,10 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.setSystemTime(new Date(2026, 11, 20, 10, 42, 10));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  Object.assign(prefs, { pillSong: true, pillPhone: true, pillWeather: false, pillBattery: false, sounds: false });
+});
 
 test('clicking the Dot toggles the Sheet once', async () => {
   render(Dot);
@@ -208,4 +212,67 @@ test('Claude pulses when it asks or is done, and a waiting question keeps a dot'
   await vi.advanceTimersByTimeAsync(0);
   expect(screen.queryByLabelText('Claude is asking')).toBeNull();
   expect(screen.getByText('CLAUDE IS DONE')).toBeInTheDocument();
+});
+
+test('the song and the phone dots can be left out, the time stays', async () => {
+  Object.assign(prefs, { pillSong: false, pillPhone: false });
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('now-playing', song('Kesariya'));
+  emit('phone', phone(['GMAIL']));
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(timeLayer().textContent!.trim()).toBe(formatTime(new Date()));
+  expect(document.querySelector('.unread')).toBeNull();
+});
+
+test('weather and battery show only when chosen, and weather is asked for on a clock', async () => {
+  let answer: unknown = { now: 22, old: false };
+  vi.mocked(invoke).mockImplementation(async (c: string) => {
+    if (c === 'weather' && answer === 'offline') throw answer;
+    return c === 'weather' ? answer : c === 'get_power' ? { battery: 80.4, charging: false } : c === 'phone' ? phone([]) : undefined;
+  });
+  const asks = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === 'weather').length;
+  const wait = (minutes: number) => vi.advanceTimersByTimeAsync(minutes * 60_000);
+  render(Dot);
+  await wait(60);
+  expect(asks()).toBe(0);
+  Object.assign(prefs, { pillWeather: true, pillBattery: true });
+  await wait(0);
+  expect(timeLayer()).toHaveTextContent('22°');
+  expect(timeLayer()).toHaveTextContent('80%');
+  await wait(30);
+  expect(asks()).toBe(1);
+  answer = 'offline';
+  await wait(1);
+  expect(asks()).toBe(2);
+  expect(timeLayer()).toHaveTextContent('22°'); // the last one stays
+  answer = { now: 21, old: false };
+  await wait(5);
+  expect(timeLayer()).toHaveTextContent('21°');
+  emit('weather-place', null);
+  await wait(0);
+  expect(asks()).toBe(4);
+  prefs.pillWeather = false;
+  await wait(120);
+  expect(asks()).toBe(4);
+  expect(timeLayer()).not.toHaveTextContent('21°');
+  vi.mocked(invoke).mockImplementation(() => Promise.resolve());
+});
+
+test('clicks once for each Pulse, not for every volume step, and only when turned on', async () => {
+  const clicks = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === 'click').length;
+  const volume = (level: number) => emit('volume', { level, muted: false });
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  volume(10);
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(clicks()).toBe(0);
+  prefs.sounds = true;
+  [20, 22, 24].forEach(volume);
+  expect(clicks()).toBe(1);
+  emit('charging', 80);
+  expect(clicks()).toBe(2);
+  await vi.advanceTimersByTimeAsync(2100);
+  volume(26);
+  expect(clicks()).toBe(3);
 });

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, toggleSeek, type ChatState, type Listed, type TabId } from '../lib/ipc';
   import InkPicker from './InkPicker.svelte';
+  import Settings from './Settings.svelte';
+  import { prefs } from '../lib/settings.svelte';
   import { whileVisible } from '../lib/visible';
   import ClaudeTile from '../tiles/ClaudeTile.svelte';
   import ClipboardTile from '../tiles/ClipboardTile.svelte';
@@ -22,13 +24,21 @@
     ['claude', 'Claude'],
   ];
 
+  const KEYS = { 'alt-space': 'Alt + Space', 'ctrl-space': 'Ctrl + Space', off: '' };
+  const shown = $derived(TABS.filter(([id]) => id === 'home' || { phone: prefs.tabPhone, notes: prefs.tabNotes, claude: prefs.tabClaude }[id]));
+
   let tab = $state<TabId>('home');
+  $effect(() => {
+    if (!shown.some(([id]) => id === tab)) tab = 'home';
+  });
+  // the settings page stands in for the tiles until Back, Esc or a tab
+  let settings = $state(false);
   // the music view stands in for the Home tiles until Back or Esc
   let music = $state(false);
   /** The Wi-Fi or Bluetooth list on Home; the bar's network icon opens it too. */
   let { list = $bindable(null) }: { list?: Listed | null } = $props();
   $effect(() => {
-    if (list) [tab, music] = ['home', false];
+    if (list) [tab, music, settings] = ['home', false, false];
   });
 
   let talk = $state<ChatState | null>(null);
@@ -42,7 +52,7 @@
       chat().then((s) => {
         talk = s;
         // a question that came while the Sheet was closed
-        if (s?.asks.length) [tab, music, list] = ['claude', false, null];
+        if (s?.asks.length) [tab, music, list, settings] = ['claude', false, null, false];
       });
       return () => {};
     }),
@@ -53,12 +63,13 @@
     if (!question.trim() || talk?.busy) return;
     chatSend(question);
     question = '';
-    [tab, music, list] = ['claude', false, null];
+    [tab, music, list, settings] = ['claude', false, null, false];
   };
 
   const onkeydown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
-      if (tab === 'home' && music) music = false;
+      if (settings) settings = false;
+      else if (tab === 'home' && music) music = false;
       else hideSheet();
       return;
     }
@@ -83,17 +94,24 @@
   <div class="sheet">
     <div class="head">
       <div class="tabs" role="tablist">
-        {#each TABS as [id, name]}
-          <button role="tab" aria-selected={tab === id ? 'true' : 'false'} class={{ sel: tab === id }} onclick={() => ([tab, list] = [id, null])}>
+        {#each shown as [id, name]}
+          <button role="tab" aria-selected={tab === id && !settings} class={{ sel: tab === id && !settings }} onclick={() => ([tab, music, list, settings] = [id, false, null, false])}>
             {name}
           </button>
         {/each}
       </div>
+      <button class="gear" aria-label="Settings" aria-pressed={settings} title="Settings" onclick={() => ((settings = !settings), (list = null))}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" />
+        </svg>
+      </button>
       <InkPicker />
     </div>
 
     <div class="grid" role="tabpanel">
-      {#if tab === 'home' && music}
+      {#if settings}
+        <Settings onback={() => (settings = false)} />
+      {:else if tab === 'home' && music}
         <Music onback={() => (music = false)} />
       {:else if tab === 'home'}
         <ClockTile />
@@ -113,11 +131,15 @@
       {/if}
     </div>
 
+    {#if prefs.tabClaude}
     <form class="tile ask" onsubmit={ask}>
       <span class="dots star" aria-hidden="true">✳</span>
       <input aria-label="Ask Claude" placeholder="Ask Claude…" autocomplete="off" bind:value={question} />
-      <button type="button" class="seek" aria-label="Search (Alt + Space)" onclick={toggleSeek}>ALT + SPACE · SEEK</button>
+      <button type="button" class="seek" aria-label={`Search${KEYS[prefs.shortcut] && ` (${KEYS[prefs.shortcut]})`}`} onclick={toggleSeek}>
+        {KEYS[prefs.shortcut] && `${KEYS[prefs.shortcut].toUpperCase()} · `}SEEK
+      </button>
     </form>
+    {/if}
   </div>
 </div>
 
@@ -161,6 +183,27 @@
   .tabs button.sel {
     background: var(--ink-text);
     color: var(--ink-card);
+  }
+  .gear {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-left: auto;
+    padding: 0;
+    border: none;
+    border-radius: 20px;
+    background: none;
+    color: var(--ink-quiet);
+    cursor: pointer;
+  }
+  .gear:hover,
+  .gear[aria-pressed='true'] {
+    background: var(--ink-card);
+    color: var(--ink-text);
+  }
+  .gear:focus-visible {
+    outline: 2px solid var(--ink-accent);
   }
   .grid {
     display: grid;

@@ -2,49 +2,89 @@
 
 **Your desktop, in dots.**
 
-stip·ple replaces the Windows 11 taskbar with a single dot-matrix top bar inspired by Nothing OS. Click the Dot in the middle and the Sheet drops down: your music, system controls, notes, phone and an AI assistant, all in one light place.
+stip·ple replaces the Windows 11 taskbar with a single dot-matrix top bar. Click the Dot in the middle and the Sheet drops down: your music, system controls, notes, phone and Claude, all in one place.
 
-> Status: in development. Milestone 1 (Foundation) is next.
+![A short tour of stip·ple](docs/images/stip-ple.gif)
 
-![stip·ple in the Night ink](docs/design/boards/02-final-mix-night-and-paper.png)
+*Everything shown in the pictures is sample content.*
 
 ## What it does
 
-- **The Dot**: time in round dot type, the current song, notification dots, weather and battery, always at the top of your main screen.
+- **The Dot**: the time in round dots, the song that is playing and dots for new phone notifications. Weather and battery can join it.
 - **The Sheet**: four tabs.
-  - **Home**: dot clock, weather, calendar, now playing, system meters, quick toggles.
-  - **Phone**: your Android phone's battery, notifications and calls, through KDE Connect.
-  - **Notes**: to-do list, quick note, clipboard history, screenshots and screen recording.
-  - **Claude**: ask Claude to do things on your PC.
-- **Taskbar, replaced**: tray icons on the right, a dot per open window on the left.
-- **Seek**: Alt + Space opens an offline search for apps, settings and files.
-- **Pulses**: the Dot stretches for a moment when the song, volume or brightness changes, a notification arrives or you plug in the charger.
-- **A built-in YouTube Music player** with gapless playback, plus controls for any other player.
-- **Seven Inks**: Night, Paper, Lime, Ember, Cobalt, Bloom and Sage.
+  - **Home**: clock, weather, calendar, now playing with timed lyrics, system meters, volume, brightness and quick toggles with your Wi-Fi networks and Bluetooth devices.
+  - **Phone**: your Android phone's battery, WhatsApp, Instagram, Gmail and calls; ring it, send it a file or the clipboard.
+  - **Notes**: to-dos, a quick note, clipboard history, screenshots and screen recording.
+  - **Claude**: ask Claude to do things on your PC. It asks you before it changes files or runs most commands.
+- **The bar**: your open windows on the left; background apps, network, battery and date on the right.
+- **Seek**: Alt + Space finds apps, settings and files, without the internet.
+- **Pulses**: the Dot stretches for a moment for a new song, the volume, a notification or the charger.
+- **Music**: a built-in YouTube Music player, and controls for any other player.
+- **Settings**: choose what the pill shows, which tabs there are, the search shortcut, soft clicks, and **Mood**, where the accent colour follows the song's cover.
 
-## Why stip·ple
+## Seven Inks
 
-Stippling is the art of drawing with nothing but dots. That's the whole look: dots for numbers, meters, progress and the logo.
+Night (above), Paper, Lime, Ember, Cobalt, Bloom and Sage.
 
-## Light on purpose
+![Paper, Lime, Ember, Cobalt, Bloom and Sage](docs/images/inks.png)
 
-Target: about 80 MB of memory and near-zero CPU when idle. Measured numbers will be published here, next to the stock taskbar's.
+## Install
+
+Windows 11 only, on the main screen only.
+
+1. Download `stip-ple_1.0.0_x64-setup.exe` from [Releases](https://github.com/IamQuantum/stip-ple/releases) and run it.
+2. The installer is not signed, so Windows SmartScreen may stop it the first time. If you trust it, choose **More info**, then **Run anyway**. You can also build it yourself, below.
+
+stip·ple starts with Windows; you can turn that off in its settings (the sliders icon in the Sheet). **Quit stip·ple**, also there, brings the Windows taskbar back. If the taskbar ever stays hidden, run `stip-ple --restore-taskbar` or restart Windows Explorer.
+
+### Optional parts
+
+| For | You need |
+| --- | --- |
+| The Phone tab | [KDE Connect](docs/kde-connect-setup.md) on the phone and the PC, on the same Wi-Fi |
+| Your own YouTube playlists | [A Google sign-in of your own](docs/google-sign-in.md). Searching and playing work without it |
+| The Claude tab | [Claude Code](https://code.claude.com), installed and signed in with your own subscription |
+
+## What goes on the internet
+
+No analytics, and no account for stip·ple itself. It contacts:
+
+- **YouTube Music and GitHub**, when you use the built-in player (GitHub for yt-dlp, which fetches the songs)
+- **Google**, only after you sign in for your playlists
+- **Open-Meteo**, once you choose a city
+- **LRCLIB**, only while lyrics are on: the title, artist and length of the song
+- **Claude**, only what you ask in the Claude tab and what it reads to answer
+
+Notes, to-dos and settings stay in one file on your PC. Seek never goes online.
+
+## How heavy is it?
+
+About 160 MB of memory after some use, and close to no processor time when idle (0.03 s in 30 s). Most of the memory is WebView2, the part of Windows that draws the interface.
+
+The Windows taskbar belongs to Explorer, which keeps running underneath, so stip·ple **adds** this memory; it doesn't save any. How it was measured is in [docs/perf.md](docs/perf.md).
+
+## Known limits
+
+- The laptop's brightness keys may still show the Windows pop-up.
+- The music player relies on yt-dlp. YouTube's terms do not allow this kind of access, and it can stop working at any time.
+- The rest is in [docs/known-limits.md](docs/known-limits.md).
 
 ## Build from source
 
-Requirements: Windows 11, Rust (stable), Node.js LTS, and the Tauri prerequisites (Microsoft C++ Build Tools; WebView2 ships with Windows 11).
+You need Windows 11, Rust (stable), Node.js LTS and the Microsoft C++ Build Tools.
 
 ```
 npm install
-npm run tauri dev
+npm run tauri dev      # run it
+npm run tauri build    # make the installer
 ```
 
-If the Windows taskbar ever stays hidden after stip·ple stops, run `stip-ple --restore-taskbar` or restart Windows Explorer.
+Built with Tauri 2, Rust and Svelte 5.
 
-## Fonts
+## Fonts and names
 
-Doto, Space Mono and Inter, all under the SIL Open Font License. stip·ple is inspired by Nothing's design language but is not affiliated with Nothing Technology.
+Doto, Space Mono and Inter, all under the SIL Open Font License. stip·ple is inspired by Nothing's design language. It is not affiliated with Nothing Technology, Anthropic, Google or KDE.
 
 ## Licence
 
-MIT
+[MIT](LICENSE)

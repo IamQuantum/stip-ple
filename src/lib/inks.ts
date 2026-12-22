@@ -1,5 +1,6 @@
 import raw from './inks.json';
 import { ink, onInk } from './ipc';
+import { coverAccent } from './mood';
 
 export type InkName = 'night' | 'paper' | 'lime' | 'ember' | 'cobalt' | 'bloom' | 'sage';
 export type InkKey = 'panel' | 'border' | 'card' | 'chip' | 'text' | 'sub' | 'quiet' | 'off' | 'art' | 'accent' | 'onAccent';
@@ -25,10 +26,30 @@ export const inkName = (name: string): InkName => (Object.hasOwn(INKS, name) ? (
 
 /** Colours the page with the chosen Ink, now and when it changes. Mount after it, or Night flashes first. */
 export async function startInk(): Promise<void> {
-  const el = document.documentElement;
   onInk((name) => {
-    el.classList.add('fading'); // from now on; the first colours don't fade in from nothing
-    applyInk(inkName(name), el);
+    current = inkName(name);
+    repaint();
   });
-  applyInk(inkName(await ink().catch(() => '')), el);
+  current = inkName(await ink().catch(() => ''));
+  applyInk(current, document.documentElement);
+}
+
+let current: InkName = DEFAULT_INK;
+let cover: Uint8ClampedArray | null = null;
+
+/** The pixels of the cover the accent follows, or null for the Ink's own accent. */
+export function setCover(pixels: Uint8ClampedArray | null): void {
+  if (pixels === cover) return;
+  cover = pixels;
+  repaint();
+}
+
+function repaint(): void {
+  const el = document.documentElement;
+  el.classList.add('fading'); // from now on; the first colours don't fade in from nothing
+  applyInk(current, el);
+  const mood = cover && coverAccent(cover, INKS[current]);
+  if (!mood) return;
+  el.style.setProperty(cssVar('accent'), mood.accent);
+  el.style.setProperty(cssVar('onAccent'), mood.onAccent);
 }

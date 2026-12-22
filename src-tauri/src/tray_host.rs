@@ -2,7 +2,9 @@
 //! so their `Shell_NotifyIcon` calls reach us. Everything is forwarded to Explorer's real tray
 //! too, so Explorer stays in sync and nothing is lost when stip·ple quits.
 
+use crate::sheet;
 use crate::tray_data::{TrayStore, parse};
+use crate::window_list::{is_ours, pid_of};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -10,13 +12,12 @@ use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CopyIcon, CreateWindowExW, DefWindowProcW, DestroyIcon, EnumWindows,
-    FindWindowExW, GetCursorPos, GetMessageW, GetWindowThreadProcessId, HICON, HWND_TOPMOST, MSG,
-    PostMessageW, RegisterClassW, RegisterWindowMessageW, SMTO_ABORTIFHUNG, SWP_ASYNCWINDOWPOS,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SendNotifyMessageW, SetWindowPos,
-    WM_COPYDATA, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    FindWindowExW, GetCursorPos, GetMessageW, HICON, HWND_TOPMOST, MSG, PostMessageW,
+    RegisterClassW, RegisterWindowMessageW, SMTO_ABORTIFHUNG, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SendNotifyMessageW, SetWindowPos, WM_COPYDATA,
+    WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, w};
 
@@ -43,16 +44,6 @@ pub fn with_store<R>(f: impl FnOnce(&mut TrayStore) -> R) -> R {
 /// A 32-bit handle from a tray message, widened the way Windows does (sign-extended).
 pub fn handle(v: u32) -> isize {
     v as i32 as isize
-}
-
-fn pid_of(h: HWND) -> u32 {
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
-    pid
-}
-
-pub fn is_ours(h: HWND) -> bool {
-    pid_of(h) == unsafe { GetCurrentProcessId() }
 }
 
 /// Explorer's real tray, skipping our own window of the same class.
@@ -327,6 +318,8 @@ pub fn tray_click(id: String, button: TrayButton) {
         let _ = GetCursorPos(&mut p);
         let _ = AllowSetForegroundWindow(pid_of(target));
     }
+    // a menu opens over the flyout, which waits below it
+    sheet::menu_of((button == TrayButton::Right).then(|| pid_of(target)));
     // the flyout stays up and hides on its own when the app comes forward: hiding it first
     // would hand the foreground to another window and cancel the app's right to take it
     for (wp, lp) in click_messages(icon.version, icon.uid, button, p.x as i16, p.y as i16) {
@@ -374,6 +367,46 @@ mod tests {
     }
     use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, FindWindowW, GetClassNameW};
     use windows::core::w;
+
+    /// Lists the icons apps hand over, by program, and whether Windows lets us click them.
+    #[test]
+    #[ignore = "asks every running app for its icon; stop stip·ple's own tests first"]
+    fn live_icons_of_running_apps() {
+        use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PM_REMOVE, PeekMessageW};
+        let ours = create_window().expect("host window");
+        raise();
+        announce();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut msg = MSG::default();
+        while std::time::Instant::now() < until {
+            while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&msg) };
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let all = with_store(|s| s.all().to_vec());
+        for i in &all {
+            let h = HWND(handle(i.hwnd) as _);
+            // a harmless "the mouse is over you": refused by a program run as administrator
+            let hover =
+                unsafe { PostMessageW(Some(h), i.callback, WPARAM(i.uid as usize), LPARAM(0x200)) };
+            println!(
+                "{} | {} | {} | {:x} | hidden {} | version {} | window {} | {:?}",
+                crate::icons::app_for(h),
+                i.id,
+                i.tip,
+                i.hwnd,
+                i.hidden,
+                i.version,
+                i.hwnd != 0,
+                hover.map_err(|e| e.message())
+            );
+        }
+        unsafe {
+            let _ = DestroyWindow(ours);
+        }
+        assert!(!all.is_empty());
+    }
 
     #[test]
     #[ignore = "needs a desktop session with Explorer running"]

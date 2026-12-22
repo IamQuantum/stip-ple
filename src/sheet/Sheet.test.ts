@@ -159,3 +159,11 @@ test('Space in the Ask bar types', async () => {
   expect(await fireEvent.keyDown(field(), { key: ' ' })).toBe(true);
   expect(media()).toEqual([]);
 });
+
+test('Home leaves the music, like Back', async () => {
+  render(Sheet);
+  await fireEvent.click(screen.getByRole('button', { name: 'Search for a song' }));
+  expect(screen.queryByTestId('clock-tile')).toBeNull();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Home' }));
+  expect(screen.getByTestId('clock-tile')).toBeInTheDocument();
+});

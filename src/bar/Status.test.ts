@@ -2,6 +2,7 @@ import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { invoke } from '@tauri-apps/api/core';
 import Status from './Status.svelte';
+import { prefs } from '../lib/settings.svelte';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const handlers = new Map<string, (e: { payload: unknown }) => void>();
@@ -73,4 +74,12 @@ test('the network icon opens the Wi-Fi list', async () => {
   await settle();
   await fireEvent.click(screen.getByRole('button', { name: 'Wi-Fi connected' }));
   expect(invoke).toHaveBeenCalledWith('toggle_wifi');
+});
+
+test('leaves the battery to the pill when it shows there', async () => {
+  prefs.pillBattery = true;
+  render(Status);
+  await settle();
+  expect(screen.queryByText('BAT')).toBeNull();
+  prefs.pillBattery = false;
 });

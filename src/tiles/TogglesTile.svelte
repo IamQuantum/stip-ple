@@ -13,6 +13,7 @@
     type Listed,
     type Toggle,
   } from '../lib/ipc';
+  import { click } from '../lib/settings.svelte';
   import { whileVisible } from '../lib/visible';
   import ConnectionList from './ConnectionList.svelte';
   import Slider from './Slider.svelte';
@@ -59,6 +60,7 @@
 
   async function flip(i: number) {
     const [toggle, on] = toggles[i];
+    click('soundToggles');
     toggles[i] = [toggle, await setToggle(toggle, !on)];
     if (listed(toggle)) name(toggle);
   }

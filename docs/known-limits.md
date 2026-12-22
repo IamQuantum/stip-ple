@@ -16,6 +16,7 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 
 - stip·ple collects tray icons by standing in for the Windows tray and passing everything on to it, so Windows' own tray stays complete when stip·ple quits.
 - Apps that started earlier add their icons again when stip·ple asks (it does at startup and once more two seconds later). An app that ignores the request shows up only when it next changes its icon or tooltip.
+- Riot Vanguard and Radeon Software did not answer that request on 2026-12-22.
 - Balloon notifications from tray apps are not shown.
 - Restarting Explorer while stip·ple runs has not been tested yet.
 
@@ -36,7 +37,7 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Files are found by name only, not by what is in them, and only in Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive. Hidden files, folders starting with a dot, and tool folders (`node_modules`, `site-packages`, `target`, `venv`, `dist`, `build`) are left out.
 - At most 300,000 files and folders are listed.
 - The list is read each time Seek opens, so a file made while it is open shows up the next time.
-- Alt + Space no longer opens the window menu (move, size, close) of other apps. If another program already holds Alt + Space, Seek opens only from the label on Home.
+- Alt + Space no longer opens the window menu (move, size, close) of other apps. If another program already holds the shortcut at startup, Seek opens only from the label on Home; another shortcut can be chosen in the settings.
 - Seek does nothing while a fullscreen app hides the bar.
 
 ## Notes
@@ -78,3 +79,12 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Weather comes from Open-Meteo for the typed city, in Celsius. Only the typed name and the chosen city's coordinates are sent; Windows' location is not used. It is asked for when the Sheet opens, at most every 30 minutes. After a failure the last weather stays, with its time, until stip·ple restarts.
 - Weather uses WinHTTP instead of the client the rest of the app uses. That one refused `api.open-meteo.com` with a secure-connection error on this laptop although the certificate is valid and not revoked; why is not known.
 - Lyrics are off until turned on. While on, the title, artist and length of each song seen in the open Sheet go to LRCLIB. Songs without timed lyrics there show an empty line, and a version of another length can be off by a moment.
+
+## Settings, Mood and sounds
+
+- With weather in the pill, Open-Meteo is asked about every 30 minutes, and every 5 minutes while there is no answer. Without it, only while the Sheet is open.
+- Mood takes the strongest colour of the cover and makes it lighter or darker until it can be seen on the Ink. A cover almost without colour leaves the Ink's own accent.
+- Sounds have their own volume, below the system volume, and not while a fullscreen app hides the bar.
+- Turning off the Claude tab stops an answer that is on its way.
+- The search shortcut is one of three choices; there is no free one.
+- Only one stip·ple runs at a time: starting it again does nothing.

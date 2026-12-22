@@ -1,5 +1,6 @@
 <script lang="ts">
   import Dot from './Dot.svelte';
+  import Startup from './Startup.svelte';
   import Status from './Status.svelte';
   import WindowIcons from './WindowIcons.svelte';
 </script>
@@ -9,6 +10,7 @@
   <Dot />
   <div class="right"><Status /></div>
 </div>
+<Startup />
 
 <style>
   .bar {

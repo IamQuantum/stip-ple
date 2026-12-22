@@ -4,7 +4,7 @@
   const DOTS = 16;
   const STEP = 2;
 
-  let { label, value, onchange }: { label: string; value: number; onchange: (v: number) => void } = $props();
+  let { label, short = label === 'Volume' ? 'VOL' : 'BRI', value, onchange }: { label: string; short?: string; value: number; onchange: (v: number) => void } = $props();
 
   // while dragging, the slider shows the drag, not the (lagging) system value
   let dragged = $state<number | null>(null);
@@ -65,7 +65,7 @@
   onpointercancel={up}
   onkeydown={key}
 >
-  <span class="name">{label === 'Volume' ? 'VOL' : 'BRI'}</span>
+  <span class="name">{short}</span>
   <span class="dots-row" aria-hidden="true" bind:this={track}>
     {#each dotRow(DOTS, dotsForPercent(shown, DOTS)) as d}<span class="d {d}"></span>{/each}
   </span>

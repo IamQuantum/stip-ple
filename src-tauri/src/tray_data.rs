@@ -146,6 +146,10 @@ impl TrayStore {
                 });
                 let icon = &mut self.icons[i];
                 let before = icon.clone();
+                // an app known by its GUID comes back with another window after a restart
+                if m.hwnd != 0 && icon.hwnd != m.hwnd {
+                    (icon.hwnd, icon.uid) = (m.hwnd, m.uid);
+                }
                 // Add replaces the icon; Modify touches only what its flags name
                 if m.op == TrayOp::Add || m.flags & NIF_MESSAGE != 0 {
                     icon.callback = m.callback;
@@ -172,6 +176,11 @@ impl TrayStore {
 
     pub fn list(&self) -> Vec<TrayIcon> {
         self.icons.iter().filter(|i| !i.hidden).cloned().collect()
+    }
+
+    #[cfg(test)]
+    pub fn all(&self) -> &[TrayIcon] {
+        &self.icons
     }
 
     pub fn get(&self, id: &str) -> Option<&TrayIcon> {
@@ -305,6 +314,28 @@ mod tests {
         assert_eq!(s.list()[0].version, 4);
         let s = store_with(&[payload(0, 956, 7, "c")]);
         assert_eq!(s.list()[0].version, 0);
+    }
+
+    #[test]
+    fn an_app_that_restarts_keeps_its_icon() {
+        // Discord: known by its GUID, back with a new window and uID
+        let add = |hwnd, uid| {
+            let mut b = payload(0, 956, 7 | 0x20, "a");
+            b[8 + 936] = 0xAB;
+            put(&mut b, 8 + 4, hwnd);
+            put(&mut b, 8 + 8, uid);
+            b
+        };
+        let mut s = store_with(&[add(0x1234, 7), add(0x5678, 9)]);
+        assert!(!s.prune(|h| h == 0x5678));
+        assert_eq!((s.list()[0].hwnd, s.list()[0].uid), (0x5678, 9));
+        // a change that names only the GUID leaves the window as it was
+        let mut tip = payload(1, 956, 4 | 0x20, "b");
+        tip[8 + 936] = 0xAB;
+        put(&mut tip, 8 + 4, 0);
+        put(&mut tip, 8 + 8, 0);
+        s.apply(&parse(&tip).unwrap());
+        assert_eq!((s.list()[0].hwnd, s.list()[0].uid), (0x5678, 9));
     }
 
     #[test]
