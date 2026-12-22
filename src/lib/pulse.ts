@@ -2,6 +2,7 @@
 export type Pulse =
   | { kind: 'volume' | 'brightness'; level: number; muted?: boolean }
   | { kind: 'charging'; level: number }
+  | { kind: 'phone'; app: string }
   | { kind: 'song'; title: string; artist: string };
 
 export const PULSE_MS = 2000;

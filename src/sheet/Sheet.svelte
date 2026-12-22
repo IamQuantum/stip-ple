@@ -7,6 +7,7 @@
   import Music from '../music/Music.svelte';
   import NoteTile from '../tiles/NoteTile.svelte';
   import NowPlayingTile from '../tiles/NowPlayingTile.svelte';
+  import PhoneTab from '../tiles/PhoneTab.svelte';
   import PlaceholderTile from '../tiles/PlaceholderTile.svelte';
   import SystemTile from '../tiles/SystemTile.svelte';
   import TodoTile from '../tiles/TodoTile.svelte';
@@ -70,9 +71,7 @@
         <SystemTile />
         <TogglesTile />
       {:else if tab === 'phone'}
-        <PlaceholderTile title="Phone" tall />
-        <PlaceholderTile title="Notifications" span={2} tall />
-        <PlaceholderTile title="Actions" tall />
+        <PhoneTab />
       {:else if tab === 'notes'}
         <TodoTile />
         <NoteTile />

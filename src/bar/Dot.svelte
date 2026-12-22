@@ -1,6 +1,6 @@
 <script lang="ts">
   import { everyMinute, formatTime } from '../lib/clock';
-  import { nowPlaying, onBrightness, onCharging, onNowPlaying, onVolume, toggleSheet, type NowPlaying } from '../lib/ipc';
+  import { nowPlaying, onBrightness, onCharging, onNowPlaying, onPhone, onPhoneAlert, onVolume, phone, toggleSheet, type NowPlaying } from '../lib/ipc';
   import { createPulse, type Pulse } from '../lib/pulse';
   import PulseView from './Pulse.svelte';
 
@@ -29,6 +29,9 @@
     known = key;
   };
 
+  // phone apps with something new
+  let unread = $state<string[]>([]);
+
   let timeEl: HTMLElement;
   let pulseEl = $state<HTMLElement>();
   let width = $state<number>();
@@ -41,8 +44,11 @@
       onBrightness((level) => pulses.show({ kind: 'brightness', level })),
       onCharging((level) => pulses.show({ kind: 'charging', level })),
       onNowPlaying((now) => follow(now, true)),
+      onPhoneAlert((app) => pulses.show({ kind: 'phone', app })),
+      onPhone((s) => (unread = s.unread)),
     ];
     nowPlaying().then((now) => now && !song && follow(now, false));
+    phone().then((s) => s && (unread = s.unread));
     return () => offs.forEach((off) => off.then((f) => f()));
   });
   // Doto changes the time's width once it loads
@@ -55,6 +61,7 @@
     void last;
     void time;
     void (song?.playing && song.title);
+    void unread.length;
     const el = pulse ? pulseEl : timeEl;
     const pad = hovering ? PAD_HOVER : PAD;
     // +2 for the 1px outline on each side
@@ -76,6 +83,11 @@
       {#if song?.playing}
         <span class="live"></span>
         <span class="title">{song.title}</span>
+      {/if}
+      {#if unread.length}
+        <span class="unread" role="img" aria-label={`${unread.length} app${unread.length > 1 ? 's' : ''} with unread notifications`}>
+          {#each unread.slice(0, 3) as app (app)}<span></span>{/each}
+        </span>
       {/if}
     </span>
   </span>
@@ -130,6 +142,20 @@
     height: 7px;
     margin: 0 8px 0 12px;
     border-radius: 50%;
+    background: var(--ink-accent);
+  }
+  .unread {
+    display: flex;
+    gap: 4px;
+    margin-left: 12px;
+  }
+  .unread span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ink-text);
+  }
+  .unread span:first-child {
     background: var(--ink-accent);
   }
   .title {

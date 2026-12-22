@@ -6,10 +6,12 @@ mod geometry;
 mod google;
 mod http;
 mod icons;
+mod kdeconnect;
 mod keys;
 mod meters;
 mod network;
 mod now_playing;
+mod phone;
 mod player;
 mod queue;
 mod seek;
@@ -281,7 +283,12 @@ pub fn run() {
             clipboard::clips,
             clipboard::clip_copy,
             clipboard::clipboard_settings,
-            clipboard::capture
+            clipboard::capture,
+            kdeconnect::phone,
+            kdeconnect::phone_seen,
+            kdeconnect::phone_ring,
+            kdeconnect::phone_send_file,
+            kdeconnect::phone_share_clipboard
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -305,6 +312,7 @@ pub fn run() {
             keys::install(&handle);
             network::watch(&handle);
             now_playing::watch(&handle);
+            kdeconnect::start(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
                 if let Ok(hwnd) = bar.hwnd() {

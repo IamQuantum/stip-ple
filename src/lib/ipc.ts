@@ -133,3 +133,23 @@ export const clipCopy = (id: string): Promise<boolean> => invoke('clip_copy', { 
 export const clipboardSettings = (): Promise<void> => invoke('clipboard_settings');
 /** Closes the Sheet and starts Snipping Tool: a rectangle screenshot, or a screen recording. */
 export const capture = (video: boolean): Promise<void> => invoke('capture', { video });
+
+/** The phone as KDE Connect sees it. off: KDE Connect isn't running; away: the phone isn't connected to it. */
+export type PhoneState = {
+  link: 'off' | 'away' | 'on';
+  name: string;
+  battery: { level: number; charging: boolean } | null;
+  /** The newest four, newest first; `time` is null for what was on the phone already. */
+  alerts: { id: string; app: string; text: string; time: string | null }[];
+  /** Apps with something new since the Phone tab was last open, newest first. */
+  unread: string[];
+};
+export const phone = (): Promise<PhoneState> => invoke('phone');
+export const onPhone = (cb: (s: PhoneState) => void) => listen<PhoneState>('phone', (e) => cb(e.payload));
+/** Something new from one of the apps shown, or a call. */
+export const onPhoneAlert = (cb: (app: string) => void) => listen<{ app: string }>('phone-alert', (e) => cb(e.payload.app));
+export const phoneSeen = (): Promise<void> => invoke('phone_seen');
+/** These reject with a short reason. */
+export const phoneRing = (): Promise<void> => invoke('phone_ring');
+export const phoneSendFile = (): Promise<void> => invoke('phone_send_file');
+export const phoneShareClipboard = (): Promise<void> => invoke('phone_share_clipboard');

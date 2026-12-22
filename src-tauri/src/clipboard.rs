@@ -20,7 +20,7 @@ pub struct Clip {
 }
 
 /// The first 200 characters on one line.
-fn preview(text: &str) -> String {
+pub(crate) fn preview(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     line.chars().take(200).collect()
 }
