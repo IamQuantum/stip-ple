@@ -1,6 +1,7 @@
 mod appbar;
 mod audio;
 mod brightness;
+mod clipboard;
 mod geometry;
 mod google;
 mod http;
@@ -14,6 +15,7 @@ mod queue;
 mod seek;
 mod sheet;
 mod songs;
+mod store;
 pub mod taskbar;
 mod toggles;
 mod tray_data;
@@ -269,7 +271,17 @@ pub fn run() {
             seek::seek,
             seek::seek_open,
             seek::seek_icon,
-            seek::toggle_seek
+            seek::toggle_seek,
+            store::todos,
+            store::todo_add,
+            store::todo_set,
+            store::todo_remove,
+            store::note,
+            store::note_save,
+            clipboard::clips,
+            clipboard::clip_copy,
+            clipboard::clipboard_settings,
+            clipboard::capture
         ])
         .setup(|app| {
             let handle = app.handle().clone();

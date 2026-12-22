@@ -73,6 +73,10 @@ static OPENING: AtomicU64 = AtomicU64::new(0);
 /// page has drawn (`panel_ready`): before that it still holds the picture of what it showed last.
 pub fn open_as(app: &AppHandle, w: &WebviewWindow, mode: Mode, r: Rect) {
     let mine = OPENING.fetch_add(1, Ordering::SeqCst) + 1;
+    // an open window can be revealed a frame before the new view: open it from hidden, as always
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+    }
     cloak(w, true);
     let _ = w.set_size(PhysicalSize::new(r.width() as u32, r.height() as u32));
     let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
@@ -180,9 +184,11 @@ pub fn hide_on_blur(app: &AppHandle) {
     let Some(w) = window(app) else { return };
     let handle = app.clone();
     w.on_window_event(move |e| {
+        // our own window in front: this window was just reopened, not left
         if let WindowEvent::Focused(false) = e
             && let Some(w) = window(&handle)
             && w.is_visible().unwrap_or(false)
+            && !window_list::is_ours(unsafe { GetForegroundWindow() })
         {
             *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() =
                 Some((Instant::now(), mode()));

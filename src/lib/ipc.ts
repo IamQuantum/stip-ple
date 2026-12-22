@@ -114,3 +114,22 @@ export const seekIcon = (target: string): Promise<string | null> => invoke('seek
 export const toggleSeek = (): Promise<void> => invoke('toggle_seek');
 /** The list has more in it than before: ask again. */
 export const onSeekReady = (cb: () => void) => listen('seek-ready', cb);
+
+/** A to-do; lists come back open ones first. Every call rejects with a short reason. */
+export type Todo = { id: number; text: string; done: boolean };
+export const todos = (): Promise<Todo[]> => invoke('todos');
+export const todoAdd = (text: string): Promise<Todo[]> => invoke('todo_add', { text });
+export const todoSet = (id: number, done: boolean): Promise<Todo[]> => invoke('todo_set', { id, done });
+export const todoRemove = (id: number): Promise<Todo[]> => invoke('todo_remove', { id });
+export const note = (): Promise<string> => invoke('note');
+export const noteSave = (text: string): Promise<void> => invoke('note_save', { text });
+
+/** An item of Windows' clipboard history; `text` is null for a picture. */
+export type Clip = { id: string; text: string | null };
+/** null: clipboard history is off. */
+export const clips = (): Promise<Clip[] | null> => invoke('clips');
+/** false: the item is no longer in the history. */
+export const clipCopy = (id: string): Promise<boolean> => invoke('clip_copy', { id });
+export const clipboardSettings = (): Promise<void> => invoke('clipboard_settings');
+/** Closes the Sheet and starts Snipping Tool: a rectangle screenshot, or a screen recording. */
+export const capture = (video: boolean): Promise<void> => invoke('capture', { video });

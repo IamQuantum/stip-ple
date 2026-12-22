@@ -125,8 +125,8 @@ Each card is its own rounded tile. The Ask Claude bar sits at the bottom of the 
 | Phone | Actions | Ring my phone, send a file, share clipboard | KDE Connect |
 | Notes | To-do | Tick off tasks, add a task | Saved locally |
 | Notes | Quick note | One free-text note | Saved locally |
-| Notes | Clipboard | Recent copied items; click to copy again | Windows clipboard, kept locally |
-| Notes | Capture | Screenshot and screen recording | Windows capture APIs |
+| Notes | Clipboard | Recent copied items; click to copy again | Windows’ own clipboard history (nothing extra is stored) |
+| Notes | Capture | Screenshot and screen recording | Windows’ Snipping Tool |
 | Claude | Chat | Conversation with Claude, which can also take actions | Claude Code, signed in with Aditya’s subscription |
 
 **Search (Alt + Space)**: apps, Settings pages and files. It runs entirely on the laptop, never through Claude, with no web results. File search matches names in the user’s own folders (Desktop, Documents, Downloads, Pictures, Music, Videos, OneDrive). It reads those folders each time it opens, because Windows Search took 4 to 8 seconds with indexing off.
@@ -172,7 +172,7 @@ The core’s modules each own one job and sleep when idle. Lines down show which
 - Now playing and the pop-up replacement use Windows’ own media and audio APIs, so the bar controls Tide or any other player. The built-in player finds songs with ytmusicapi-style search, gets Opus streams with yt-dlp and plays them with Windows’ own MediaPlayer, fetching each song whole and the next two ahead, so there is no gap and a weak connection does not cut songs off. With a one-time setup it also shows the owner’s YouTube playlists through Google’s official sign-in (read-only).
 - Phone features go through KDE Connect; the bar never talks to the phone itself.
 - Claude runs as the Claude Code command-line tool, signed in with Aditya’s subscription. The bar shows its replies and asks Aditya before risky actions.
-- Everything Aditya types into the bar (notes, to-dos, clipboard history, settings) stays in one local file.
+- Everything Aditya types into the bar (notes, to-dos, settings) stays in one local file, `%APPDATA%\stip-ple\stip-ple.db`. The clipboard card reads Windows’ own clipboard history, so no second copy of copied text is kept.
 - Internet calls, besides Claude: YouTube Music (search, covers and audio), GitHub (downloading and updating yt-dlp), Google’s YouTube Data API (only after signing in), and later weather from Open-Meteo and lyrics from LRCLIB.
 
 ## Left to the builder and still open
@@ -180,7 +180,7 @@ The core’s modules each own one job and sleep when idle. Lines down show which
 **Builder’s calls, marked as Claude’s proposals**
 
 - Frontend framework: Svelte, for its small bundle and lack of runtime overhead.
-- Local storage: one SQLite file for notes, to-dos, clipboard history and settings.
+- Local storage: one SQLite file for notes, to-dos and settings.
 - Hiding the taskbar: the most robust method that survives Windows updates, with the taskbar restored if the bar crashes or quits.
 - Tray hosting: study YASB’s method, confirm its licence, then write a Rust version.
 - KDE Connect on Windows: talk to it through its command-line tool, or its message bus if that proves too slow.

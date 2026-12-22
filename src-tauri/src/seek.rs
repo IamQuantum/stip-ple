@@ -256,7 +256,7 @@ pub fn best(query: &str, items: &[Hit]) -> Vec<Hit> {
 }
 
 /// The shell needs COM on the thread that calls it.
-fn com() {
+pub(crate) fn com() {
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
 }
 
@@ -451,7 +451,9 @@ pub async fn seek(query: String) -> Vec<Hit> {
 }
 
 /// On a thread of its own: the shell can take its time, and needs COM.
-async fn on_shell<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+pub(crate) async fn on_shell<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
     let run = move || {
         std::thread::spawn(move || {
             com();

@@ -38,3 +38,10 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - The list is read each time Seek opens, so a file made while it is open shows up the next time.
 - Alt + Space no longer opens the window menu (move, size, close) of other apps. If another program already holds Alt + Space, Seek opens only from the label on Home.
 - Seek does nothing while a fullscreen app hides the bar.
+
+## Notes
+
+- The clipboard card shows Windows' own clipboard history: at most 25 items, and unpinned ones are gone after a restart. Pin items, delete them or see files with Windows + V. If history is off, the card offers the Windows page that turns it on.
+- Text a password manager marks as private never reaches the history, so it never shows in the card.
+- Screenshots and recordings open Windows' Snipping Tool, which saves to `Pictures\Screenshots` and `Videos\Screen Recordings` and copies the picture to the clipboard.
+- To-dos and the note are kept in `%APPDATA%\stip-ple\stip-ple.db`. There is one note, and no formatting.
