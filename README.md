@@ -61,7 +61,7 @@ Notes, to-dos and settings stay in one file on your PC. Seek never goes online.
 
 About 160 MB of memory after some use, and close to no processor time when idle (0.03 s in 30 s). Most of the memory is WebView2, the part of Windows that draws the interface.
 
-The Windows taskbar belongs to Explorer, which keeps running underneath, so stip·ple **adds** this memory; it doesn't save any. How it was measured is in [docs/perf.md](docs/perf.md).
+The Windows taskbar belongs to Explorer, which keeps running underneath, so stip·ple **adds** this memory; it doesn't save any. Measured as private memory over stip·ple and all its WebView2 processes.
 
 ## Known limits
 

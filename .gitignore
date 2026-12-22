@@ -8,8 +8,7 @@ src-tauri/target/
 src-tauri/gen/schemas/
 
 # Editors and OS
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 .idea/
 *.log
 Thumbs.db
