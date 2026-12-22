@@ -61,11 +61,11 @@
 - `fn args(resume: Option<&str>) -> Vec<String>`: the start command above.
 - `struct Process` with `start(resume: Option<&str>, on_line: impl Fn(String) + Send + 'static, on_exit: impl FnOnce() + Send + 'static) -> Result<Process, String>`, `send(&self, line: &serde_json::Value) -> bool`, `stop(self)`. Works in `%APPDATA%\stip-ple\claude` (created, empty), with `CREATE_NO_WINDOW`, inside a job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so nothing outlives stip·ple.
 
-- [ ] **Step 1: Failing tests:** `finds_the_program` (home first; PATH next; `claude.cmd` alone gives None), `environment_is_clean` (`ANTHROPIC_API_KEY`, `claude_x` false; `PATH` true), `resumes_a_conversation` (`args(Some("abc"))` ends `--resume abc`; `args(None)` has no `--resume`; both contain `--setting-sources` followed by `""` and `--permission-mode` followed by `default`), and ignored `live_answers_and_leaves_nothing_behind` (one message `Reply with only: ok`, a `result` line arrives, after `stop` the process is gone).
-- [ ] **Step 2:** `cargo test --offline claude::`. Expected: does not compile.
-- [ ] **Step 3: Implement.** One reader thread per process; stderr is discarded.
-- [ ] **Step 4:** the same command, then `cargo test --offline -- --ignored live_answers`. Expected: all pass.
-- [ ] **Step 5:** Snapshot.
+- [x] **Step 1: Failing tests:** `finds_the_program` (home first; PATH next; `claude.cmd` alone gives None), `environment_is_clean` (`ANTHROPIC_API_KEY`, `claude_x` false; `PATH` true), `resumes_a_conversation` (`args(Some("abc"))` ends `--resume abc`; `args(None)` has no `--resume`; both contain `--setting-sources` followed by `""` and `--permission-mode` followed by `default`), and ignored `live_answers_and_leaves_nothing_behind` (one message `Reply with only: ok`, a `result` line arrives, after `stop` the process is gone).
+- [x] **Step 2:** `cargo test --offline claude::`. Expected: does not compile.
+- [x] **Step 3: Implement.** One reader thread per process; stderr is discarded.
+- [x] **Step 4:** the same command, then `cargo test --offline -- --ignored live_answers`. Expected: all pass.
+- [x] **Step 5:** Snapshot.
 
 ### Task 2: The conversation
 
@@ -86,7 +86,7 @@ pub enum Heard { Nothing, Changed, Session(String), Asks, Refuse(Value /* line t
 - Commands: `chat() -> ChatState`, `chat_send(text)`, `chat_answer(id, allow)`, `chat_stop()`, `chat_new()`, `chat_sign_in()` (opens a normal terminal running `claude`, where its own sign-in appears).
 - Titles: `Run a command` (Bash, PowerShell; detail = `command`), `Write a file` / `Change a file` (Write, Edit; detail = path, then the new content or old and new text), `Read a file` (Read, Glob, Grep; detail = path), `Open a web page` (WebFetch; url), `Search the web` (WebSearch; query), otherwise `Use <tool>` with the input as JSON.
 
-- [ ] **Step 1: Failing tests** (feed the exact lines from the table):
+- [x] **Step 1: Failing tests** (feed the exact lines from the table):
   - `text_grows_into_one_turn`; `an_answer_after_a_tool_starts_a_new_paragraph`.
   - `a_question_waits`: `ask` is set with title and full detail, `busy` stays true; `answered("other") == None` and leaves it; `answered(id)` returns the untouched input and clears it.
   - `a_second_question_queues`: two requests are shown one after the other.
@@ -95,8 +95,8 @@ pub enum Heard { Nothing, Changed, Session(String), Asks, Refuse(Value /* line t
   - `an_api_key_is_refused`: `apiKeySource: "ANTHROPIC_API_KEY"` gives `problem == "Claude Code is using a paid API key, not your subscription."` and the process is stopped.
   - `failures_have_words`: not installed `Claude Code isn't installed`, not signed in `Sign in to Claude Code first`, a `result` with `is_error` shows its own `result` text (the usage-limit message comes that way); after Stop there is no problem text.
   - `keeps_the_last_100_turns`.
-- [ ] **Step 2:** run, expect no compile. **Step 3: Implement.** `chat_send` starts the process if there is none (resuming the id stored under `kv` key `claude-session`), adds the message and sends it. Text events are emitted at most every 50 ms. The process is stopped 5 minutes after the last `result` by one timer that a new message cancels; never while a question waits. `chat_new` stops it and forgets the id. Append `--append-system-prompt "You answer in a small panel on the person's desktop. Be brief. Plain text, no Markdown."` to `args`.
-- [ ] **Step 4:** `cargo test --offline`, clippy clean. Ignored live test `live_question_is_refused`: ask for a file, answer no, no file exists. Expected: pass. **Step 5:** Snapshot.
+- [x] **Step 2:** run, expect no compile. **Step 3: Implement.** `chat_send` starts the process if there is none (resuming the id stored under `kv` key `claude-session`), adds the message and sends it. Text events are emitted at most every 50 ms. The process is stopped 5 minutes after the last `result` by one timer that a new message cancels; never while a question waits. `chat_new` stops it and forgets the id. Append `--append-system-prompt "You answer in a small panel on the person's desktop. Be brief. Plain text, no Markdown."` to `args`.
+- [x] **Step 4:** `cargo test --offline`, clippy clean. Ignored live test `live_question_is_refused`: ask for a file, answer no, no file exists. Expected: pass. **Step 5:** Snapshot.
 
 ### Task 3: The Claude tab
 
@@ -106,22 +106,32 @@ pub enum Heard { Nothing, Changed, Session(String), Asks, Refuse(Value /* line t
 - A question is a card at the bottom: title, the detail in Space Mono (scrolls, line breaks kept, control and direction-changing characters shown as `\u{…}`), `Allow` and `Don't allow`. Neither has the keyboard focus, and Enter or Space can't press them by accident.
 - The Ask bar becomes a working field on every tab: Enter sends and switches to the Claude tab; empty does nothing; disabled while busy.
 
-- [ ] **Step 1: Failing tests:** `sending from Home opens the Claude tab`; `an empty message is not sent`; `shows both sides`; `Allow and Don't allow answer that question once`; `long commands can be read in full` (a 5,000-character command with line breaks and U+202E is all in the page, the last shown as `\u{202e}`); `a question does not take the focus`; `Stop and New chat`; `a problem shows, with Sign in when that is the fix`; `Space in the Ask bar types` (extends the Space rule).
-- [ ] **Step 2–4:** see them fail, implement, `npm test` and `npm run check` clean. Text is set as text, never as HTML. **Step 5:** Snapshot.
+- [x] **Step 1: Failing tests:** `sending from Home opens the Claude tab`; `an empty message is not sent`; `shows both sides`; `Allow and Don't allow answer that question once`; `long commands can be read in full` (a 5,000-character command with line breaks and U+202E is all in the page, the last shown as `\u{202e}`); `a question does not take the focus`; `Stop and New chat`; `a problem shows, with Sign in when that is the fix`; `Space in the Ask bar types` (extends the Space rule).
+- [x] **Step 2–4:** see them fail, implement, `npm test` and `npm run check` clean. Text is set as text, never as HTML. **Step 5:** Snapshot.
 
 ### Task 4: When the Sheet is closed
 
 **Files:** Modify `src/bar/Dot.svelte`, `src/bar/Pulse.svelte`, `src/lib/pulse.ts`, `src-tauri/src/claude.rs`, tests.
 
 - `chat-alert` event `{ kind: 'asks' | 'done' }`, sent only while the Sheet is hidden. The Dot pulses `CLAUDE ASKS` or `CLAUDE IS DONE`; a waiting question also keeps a red dot like the phone's until answered.
-- [ ] Failing Dot tests for both, implement, all tests green, snapshot.
+- [x] Failing Dot tests for both, implement, all tests green, snapshot.
 
 ### Task 5: Hand check, numbers and docs
 
-- [ ] On the installed build: a question and answer; "make a file on the Desktop called stip-ple-test.txt", first refused (no file), then allowed (file there, then deleted by hand); a command shows in full before it runs; Stop; close the Sheet during a question; New chat; 5 minutes unused, the process is gone; quitting stip·ple in the middle of an answer leaves no `claude.exe` of ours.
-- [ ] `docs/perf.md`: idle (no process) and during a conversation. `docs/known-limits.md`, Claude section: uses the subscription's limits; about 155 MB more while in use; conversations are also kept by Claude Code in its own folder; the terms and the permission protocol can change; plain text only.
-- [ ] Roadmap row 8, `npm run tauri build`.
+- [x] On the installed build: a question and answer; "make a file on the Desktop called stip-ple-test.txt", first refused (no file), then allowed (file there, then deleted by hand); a command shows in full before it runs; Stop; close the Sheet during a question; New chat; 5 minutes unused, the process is gone; quitting stip·ple in the middle of an answer leaves no `claude.exe` of ours.
+- [x] `docs/perf.md`: idle (no process) and during a conversation. `docs/known-limits.md`, Claude section: uses the subscription's limits; about 155 MB more while in use; conversations are also kept by Claude Code in its own folder; the terms and the permission protocol can change; plain text only.
+- [x] Roadmap row 8, `npm run tauri build`.
 
 ## Left out
 
 Voice, pictures and files in the chat, a list of old conversations, choosing the model, "always allow", and MCP servers.
+
+## Changes made while building
+
+- Programs Claude opens are not closed with it (`JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`).
+- A stored chat that Claude Code no longer has is dropped, and the message goes to a new one.
+- `asks` is a list, so a second question waits its turn. Stop takes the questions away at once.
+- The Allow buttons work 600 ms after a question appears, so a double click can't answer the next one unread.
+- The Ask bar can be typed in while Claude answers; Enter does nothing until it is done.
+- The tile is 440 px high, so a question and the chat both fit. The Sheet opens on the Claude tab when a question waits.
+- After a failure the next message starts Claude Code afresh, so signing in takes effect.

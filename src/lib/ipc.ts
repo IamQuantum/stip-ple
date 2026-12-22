@@ -170,3 +170,29 @@ export const phoneSeen = (): Promise<void> => invoke('phone_seen');
 export const phoneRing = (): Promise<void> => invoke('phone_ring');
 export const phoneSendFile = (): Promise<void> => invoke('phone_send_file');
 export const phoneShareClipboard = (): Promise<void> => invoke('phone_share_clipboard');
+
+/** Something Claude wants to do; `detail` is all of it. */
+export type Ask = { id: string; title: string; detail: string };
+export type ChatState = {
+  turns: { mine: boolean; text: string }[];
+  busy: boolean;
+  /** Oldest first; the page shows the first one. */
+  asks: Ask[];
+  problem: string | null;
+  /** The next message goes on with an earlier conversation. */
+  earlier: boolean;
+};
+export const SIGN_IN = 'Sign in to Claude Code first';
+export const chat = (): Promise<ChatState> => invoke('chat');
+/** Sent while the Sheet can be seen; ask `chat` when it opens. */
+export const onChat = (cb: (s: ChatState) => void) => listen<ChatState>('chat', (e) => cb(e.payload));
+export const chatSend = (text: string): Promise<void> => invoke('chat_send', { text });
+export const chatAnswer = (id: string, allow: boolean): Promise<void> => invoke('chat_answer', { id, allow });
+export const chatStop = (): Promise<void> => invoke('chat_stop');
+export const chatNew = (): Promise<void> => invoke('chat_new');
+/** Claude Code's own sign-in, in its own window. */
+export const chatSignIn = (): Promise<void> => invoke('chat_sign_in');
+/** With the Sheet closed: Claude asks something, or has answered. */
+export const onChatAlert = (cb: (what: 'asks' | 'done') => void) => listen<'asks' | 'done'>('chat-alert', (e) => cb(e.payload));
+/** A question is waiting for an answer. */
+export const onChatWaiting = (cb: (waiting: boolean) => void) => listen<boolean>('chat-waiting', (e) => cb(e.payload));

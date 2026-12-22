@@ -63,7 +63,6 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onbackdrop}>
   <div class="field">
-    <span class="dots star" aria-hidden="true">✳</span>
     <input
       role="combobox"
       aria-label="Search"
@@ -133,11 +132,6 @@
     display: flex;
     align-items: center;
     gap: 16px;
-  }
-  .star {
-    font-weight: 900;
-    font-size: 24px;
-    color: var(--ink-accent);
   }
   input {
     flex: 1;

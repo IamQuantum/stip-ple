@@ -61,3 +61,14 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Bluetooth devices are connected and added in Windows' own panel; the list only shows paired ones and which are connected.
 - Windows lets programs list networks only while location access is on for desktop apps; the list says so when it is off. Windows may show its location icon while the list is open.
 - With more than one Wi-Fi adapter, only the first is used.
+
+## Claude
+
+- It runs the Claude Code installed on the laptop with the subscription signed in there, so it shares that subscription's limits. It never uses an API key: one in the environment is not passed on, and a chat that would use one ends with a message.
+- Anthropic's terms (read on 2026-12-22) allow signing in to the unmodified Claude Code with one's own subscription, but don't mention an app like this one. They can change.
+- The way questions reach stip·ple is the one Anthropic's Agent SDK uses; it is not in the command-line docs, so an update of Claude Code can break it. What stip·ple doesn't understand is refused.
+- Claude Code itself decides what needs asking: changing files, most commands and opening web pages do; reading its own empty folder and commands it knows only read do not.
+- An allowed command that is still running when stip·ple quits can finish, and programs Claude opened stay open.
+- While a chat is in use it takes about 160 MB more; it ends five minutes after the last answer. The next message goes on with the same chat.
+- After a restart the Claude tab starts empty, although Claude still remembers. Claude Code keeps its own copy of every chat in `%USERPROFILE%\.claude\projects`.
+- Plain text only, and the last 100 messages.

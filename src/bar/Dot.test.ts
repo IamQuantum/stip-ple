@@ -191,3 +191,21 @@ test('one dot per app with something new, three at most', async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector('.unread')).toBeNull();
 });
+
+test('Claude pulses when it asks or is done, and a waiting question keeps a dot', async () => {
+  render(Dot);
+  await vi.advanceTimersByTimeAsync(0);
+  emit('chat-waiting', true);
+  emit('chat-alert', 'asks');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByRole('button')).toHaveClass('pulsing');
+  expect(screen.getByText('CLAUDE ASKS')).toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(screen.getByRole('button')).not.toHaveClass('pulsing');
+  expect(screen.getByLabelText('Claude is asking')).toBeInTheDocument();
+  emit('chat-waiting', false);
+  emit('chat-alert', 'done');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.queryByLabelText('Claude is asking')).toBeNull();
+  expect(screen.getByText('CLAUDE IS DONE')).toBeInTheDocument();
+});

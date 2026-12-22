@@ -2,6 +2,7 @@ import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { invoke } from '@tauri-apps/api/core';
 import Sheet from './Sheet.svelte';
+import type { ChatState } from '../lib/ipc';
 
 const answers: Record<string, unknown> = {
   get_volume: { level: 50, muted: false },
@@ -9,6 +10,7 @@ const answers: Record<string, unknown> = {
   todos: [{ id: 1, text: 'Milk', done: false }],
   note: '',
   clips: [],
+  chat: { turns: [], busy: false, asks: [], problem: null, earlier: false },
 };
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async (c: string) => answers[c]) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
@@ -112,5 +114,48 @@ test('Space in a note or on a tick box leaves the music alone', async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(await fireEvent.keyDown(screen.getByRole('textbox', { name: 'Quick note' }), { key: ' ' })).toBe(true);
   expect(await fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Milk' }), { key: ' ' })).toBe(true);
+  expect(media()).toEqual([]);
+});
+
+const quiet = answers.chat as ChatState;
+const field = () => screen.getByRole('textbox', { name: 'Ask Claude' });
+const say = async (text: string) => {
+  await fireEvent.input(field(), { target: { value: text } });
+  await fireEvent.submit(field().closest('form')!);
+};
+const sends = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === 'chat_send');
+
+test('sending from Home opens the Claude tab', async () => {
+  render(Sheet);
+  await say('hello');
+  expect(sends()).toEqual([['chat_send', { text: 'hello' }]]);
+  expect(field()).toHaveValue('');
+  expect(screen.getByRole('tab', { name: 'Claude' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('an empty message is not sent, nor one while Claude answers', async () => {
+  answers.chat = { ...quiet, busy: true };
+  render(Sheet);
+  await vi.advanceTimersByTimeAsync(0);
+  await say('  ');
+  await say('next');
+  expect(sends()).toEqual([]);
+  expect(field()).toHaveValue('next');
+  answers.chat = quiet;
+});
+
+test('opens on a question that waits', async () => {
+  answers.chat = { ...quiet, busy: true, asks: [{ id: 'r1', title: 'Run a command', detail: 'dir' }] };
+  render(Sheet);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByRole('tab', { name: 'Claude' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByText('dir')).toBeInTheDocument();
+  answers.chat = quiet;
+});
+
+test('Space in the Ask bar types', async () => {
+  render(Sheet);
+  await fireEvent.input(field(), { target: { value: 'open' } });
+  expect(await fireEvent.keyDown(field(), { key: ' ' })).toBe(true);
   expect(media()).toEqual([]);
 });
