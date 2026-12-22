@@ -1,6 +1,6 @@
 <script lang="ts">
   import { everyMinute, formatDate } from '../lib/clock';
-  import { getNetwork, getPower, onNetwork, onPower, onTrayOpen, toggleTray, type NetKind, type Power } from '../lib/ipc';
+  import { getNetwork, getPower, onNetwork, onPower, onTrayOpen, toggleTray, toggleWifi, type NetKind, type Power } from '../lib/ipc';
 
   let net = $state<NetKind>('none');
   let power = $state<Power | null>(null);
@@ -24,7 +24,7 @@
       <path d={trayOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} />
     </svg>
   </button>
-  <span class="net" role="img" aria-label={NET_LABEL[net]}>
+  <button class="arrow" aria-label={NET_LABEL[net]} title="Wi-Fi networks" onclick={toggleWifi}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       {#if net === 'wifi'}
         <path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01" />
@@ -34,7 +34,7 @@
         <path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M3 3l18 18" />
       {/if}
     </svg>
-  </span>
+  </button>
   {#if power?.battery != null}
     <span><span class="label">BAT</span> {Math.round(power.battery)}%</span>
   {/if}
@@ -51,9 +51,6 @@
     font-size: 12px;
     color: var(--ink-text);
     white-space: nowrap;
-  }
-  .net {
-    display: flex;
   }
   .arrow {
     display: grid;

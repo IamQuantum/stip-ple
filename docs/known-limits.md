@@ -54,3 +54,10 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Notifications the phone marks as silent get a row but no Pulse or dot.
 - After sign-in, or when KDE Connect closes, stip·ple looks for it every 30 seconds for five minutes; after that only when the Phone tab opens.
 - Which programs run on the laptop is not checked: any program of the same user can talk on KDE Connect's bus, and so could send a made-up alert.
+
+## Wi-Fi and Bluetooth lists
+
+- Saved networks connect from the list. A new network opens Windows' own panel for its password, so stip·ple never sees it.
+- Bluetooth devices are connected and added in Windows' own panel; the list only shows paired ones and which are connected.
+- Windows lets programs list networks only while location access is on for desktop apps; the list says so when it is off. Windows may show its location icon while the list is open.
+- With more than one Wi-Fi adapter, only the first is used.

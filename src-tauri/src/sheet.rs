@@ -190,6 +190,17 @@ pub fn hide_sheet(app: AppHandle) {
     }
 }
 
+/// The bar's network icon: the Sheet with the Wi-Fi list. The page closes it if that is on already.
+#[tauri::command]
+pub fn toggle_wifi(app: AppHandle) {
+    let open =
+        mode() == Mode::Sheet && window(&app).is_some_and(|w| w.is_visible().unwrap_or(false));
+    let _ = app.emit("wifi-list", open);
+    if !open {
+        toggle_sheet(app);
+    }
+}
+
 /// Hide the Sheet whenever it loses focus (a click on the desktop or another window).
 pub fn hide_on_blur(app: &AppHandle) {
     let Some(w) = window(app) else { return };

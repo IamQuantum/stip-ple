@@ -29,6 +29,23 @@ export type Toggle = 'wifi' | 'bluetooth' | 'do-not-disturb' | 'night-light';
 export const getToggles = (): Promise<[Toggle, boolean][]> => invoke('get_toggles');
 /** Resolves to the state Windows actually reached. */
 export const setToggle = (toggle: Toggle, on: boolean): Promise<boolean> => invoke('set_toggle', { toggle, on });
+/** The two toggles with a list behind them. */
+export type Listed = 'wifi' | 'bluetooth';
+/** A Wi-Fi network in reach or a paired Bluetooth device. `known`: connects without a password; `signal`: 1 to 4. */
+export type Connection = { name: string; connected: boolean; known: boolean; secured: boolean; signal: number | null };
+/** Rejects with a short reason; "location": Windows keeps the networks back until location access is on. */
+export const connections = (kind: Listed): Promise<Connection[]> => invoke('connections', { kind });
+/** The network or device in use; null for none. */
+export const connectedName = (kind: Listed): Promise<string | null> => invoke('connected_name', { kind });
+/** Resolves after about 4 seconds, when `connections` has the news. */
+export const wifiScan = (): Promise<void> => invoke('wifi_scan');
+export const wifiConnect = (name: string): Promise<void> => invoke('wifi_connect', { name });
+/** Windows' own panel, for a new network's password or to connect a device. */
+export const connectionPanel = (kind: Listed): Promise<void> => invoke('connection_panel', { kind });
+/** The bar's network icon: opens the Sheet with the Wi-Fi list, or closes it. */
+export const toggleWifi = (): Promise<void> => invoke('toggle_wifi');
+/** That icon was clicked; `open`: the Sheet was open already. */
+export const onWifiList = (cb: (open: boolean) => void) => listen<boolean>('wifi-list', (e) => cb(e.payload));
 /** Battery percentage, sent when the charger is plugged in. */
 export const onCharging = (cb: (level: number) => void) => listen<number>('charging', (e) => cb(e.payload));
 

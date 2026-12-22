@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import Panel from './Panel.svelte';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
-const answers: Record<string, unknown> = { tray_icons: [], get_toggles: [], get_volume: { level: 50, muted: false } };
+const answers: Record<string, unknown> = { tray_icons: [], get_toggles: [], connections: [], todos: [], get_volume: { level: 50, muted: false } };
 const handlers = new Map<string, (e: { payload: unknown }) => void>();
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => {
@@ -54,4 +54,19 @@ test('says it is ready only once the new view is drawn', async () => {
   handlers.get('panel-mode')!({ payload: 'seek' });
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('panel_ready', { mode: 'seek' }));
   expect(shown).toEqual([true]);
+});
+
+test('the network icon in the bar opens the Wi-Fi list from any tab, and closes it again', async () => {
+  render(Panel);
+  await settle();
+  screen.getByRole('tab', { name: 'Notes' }).click();
+  await settle();
+  handlers.get('wifi-list')!({ payload: true });
+  await settle();
+  expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByText('WI-FI')).toBeInTheDocument();
+  expect(invoke).not.toHaveBeenCalledWith('hide_sheet');
+  handlers.get('wifi-list')!({ payload: true });
+  await settle();
+  expect(invoke).toHaveBeenCalledWith('hide_sheet');
 });
