@@ -1,6 +1,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { INKS, DEFAULT_INK, applyInk, startInk, type InkName } from './inks';
+import { prefs } from './settings.svelte';
+import { INKS, preview, DEFAULT_INK, applyInk, startInk, type InkName } from './inks';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 let changed: (e: { payload: string }) => void;
@@ -60,6 +61,24 @@ describe('inks', () => {
       await startInk();
       expect(accent()).toBe('#FF3B30');
     }
+  });
+
+  test('an own theme is used, and Night when it is gone', async () => {
+    prefs.inks = [{ name: 'Dusk', ...INKS.sage, accent: '#123456' }];
+    vi.mocked(invoke).mockResolvedValueOnce('my:Dusk');
+    await startInk();
+    expect(accent()).toBe('#123456');
+    prefs.inks = [];
+    changed({ payload: 'my:Dusk' });
+    expect(accent()).toBe('#FF3B30');
+  });
+
+  test('a theme being made shows until it is left', () => {
+    changed({ payload: 'lime' });
+    preview({ ...INKS.lime, accent: '#010203' });
+    expect(accent()).toBe('#010203');
+    preview(null);
+    expect(accent()).toBe('#C6FF3D');
   });
 
   test('text can be read in every Ink', () => {

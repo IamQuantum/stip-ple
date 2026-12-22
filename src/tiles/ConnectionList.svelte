@@ -106,6 +106,7 @@
   }
   ul {
     flex: 1;
+    contain: size;
     min-height: 0;
     margin: 0;
     padding: 0;

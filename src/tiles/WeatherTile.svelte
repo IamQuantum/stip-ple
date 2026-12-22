@@ -88,8 +88,6 @@
 
 <style>
   .weather {
-    height: 100%;
-    min-height: 160px;
     padding: 20px;
     display: flex;
     flex-direction: column;
@@ -126,6 +124,10 @@
     font-weight: 900;
     font-size: 56px;
     line-height: 1;
+  }
+  :global(.low) .now {
+    margin-top: 0;
+    font-size: 40px;
   }
   .sky {
     font-size: 14px;

@@ -2,7 +2,7 @@
 
 **Your desktop, in dots.**
 
-stip·ple replaces the Windows 11 taskbar with a single dot-matrix top bar. Click the Dot in the middle and the Sheet drops down: your music, system controls, notes, phone and Claude, all in one place.
+stip·ple replaces the Windows 11 taskbar with a single dot-matrix top bar. Click the Dot in the middle and the Sheet drops down: your music, system controls, notes, phone and Claude or ChatGPT, all in one place.
 
 ![A short tour of stip·ple](docs/images/stip-ple.gif)
 
@@ -15,18 +15,24 @@ stip·ple replaces the Windows 11 taskbar with a single dot-matrix top bar. Clic
   - **Home**: clock, weather, calendar, now playing with timed lyrics, system meters, volume, brightness and quick toggles with your Wi-Fi networks and Bluetooth devices.
   - **Phone**: your Android phone's battery, WhatsApp, Instagram, Gmail and calls; ring it, send it files, the clipboard or a screenshot. Pictures you share from the phone are ready to paste.
   - **Notes**: to-dos, a quick note, clipboard history, screenshots and screen recording.
-  - **Claude**: ask Claude to do things on your PC. It asks you before it changes files or runs most commands.
+  - **Claude or ChatGPT**: ask it to do things on your PC. It asks you before it changes files or runs most commands.
 - **The bar**: your open windows on the left; background apps, network, battery and date on the right.
 - **Seek**: Alt + Space finds apps, settings and files, without the internet.
 - **Pulses**: the Dot stretches for a moment for a new song, the volume, a notification or the charger.
 - **Music**: a built-in YouTube Music player, and controls for any other player.
 - **Settings**: choose what the pill shows, which tabs there are, the search shortcut, soft clicks, and **Mood**, where the accent colour follows the song's cover.
 
+## Your own layout
+
+Click the tiles button next to the settings, then drag any tile to move it or its corner to change its size. It works in every tab, and each tab has its own reset.
+
 ## Seven Inks
 
 Night (above), Paper, Lime, Ember, Cobalt, Bloom and Sage.
 
 ![Paper, Lime, Ember, Cobalt, Bloom and Sage](docs/images/inks.png)
+
+Or make your own: click the Ink's name in the Sheet, then **New theme**. You see it as you make it, and can share it as a short text or a file.
 
 ## Install
 
@@ -44,6 +50,7 @@ stip·ple starts with Windows; you can turn that off in its settings (the slider
 | The Phone tab | [KDE Connect](docs/kde-connect-setup.md) on the phone and the PC, on the same Wi-Fi |
 | Your own YouTube playlists | [A Google sign-in of your own](docs/google-sign-in.md). Searching and playing work without it |
 | The Claude tab | [Claude Code](https://code.claude.com), installed and signed in with your own subscription |
+| ChatGPT in its place | [Codex](https://github.com/openai/codex) (`npm install -g @openai/codex`), signed in with your own ChatGPT account |
 
 ## What goes on the internet
 
@@ -54,7 +61,7 @@ No analytics, and no account for stip·ple itself. It contacts:
 - **Open-Meteo**, once you choose a city
 - **GitHub**, once a day, to see whether a newer version is out. You can turn this off in the settings
 - **LRCLIB**, only while lyrics are on: the title, artist and length of the song
-- **Claude**, only what you ask in the Claude tab and what it reads to answer
+- **Claude** or **OpenAI**, whichever you chose: only what you ask in its tab and what it reads to answer
 
 Notes, to-dos and settings stay in one file on your PC. Seek never goes online.
 

@@ -42,9 +42,6 @@
 
 <style>
   .todo {
-    grid-column: span 2;
-    min-height: 300px;
-    max-height: 300px;
     padding: 22px;
     display: flex;
     flex-direction: column;
@@ -60,6 +57,7 @@
   }
   ul {
     flex: 1;
+    contain: size;
     min-height: 0;
     margin: 0;
     padding: 0;

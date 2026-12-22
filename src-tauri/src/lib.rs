@@ -4,6 +4,7 @@ mod brightness;
 mod chat;
 mod claude;
 mod clipboard;
+mod codex;
 mod connections;
 mod geometry;
 mod google;
@@ -327,6 +328,7 @@ pub fn run() {
             store::note_save,
             settings::settings,
             settings::settings_set,
+            settings::theme_file,
             settings::autostart,
             settings::autostart_set,
             settings::quit,
@@ -362,6 +364,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
+            settings::first_run();
             settings::first_autostart(&handle);
             let _ = TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
             place_bar(&handle);

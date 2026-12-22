@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { chatStop, getAutostart, getPower, quit, setAutostart, setSettings, type Settings, type Shortcut, type SoundStyle } from '../lib/ipc';
+  import { chatStop, getAutostart, getPower, quit, setAutostart, type Settings, type Shortcut, type SoundStyle } from '../lib/ipc';
   import Slider from '../tiles/Slider.svelte';
-  import { click, prefs } from '../lib/settings.svelte';
+  import { click, prefs, save as keep } from '../lib/settings.svelte';
 
   let { onback }: { onback: () => void } = $props();
 
@@ -17,7 +17,7 @@
       ['tabPhone', 'Phone', ''],
       ['phonePictures', 'Copy phone pictures', 'Ready to paste as they arrive'],
       ['tabNotes', 'Notes', ''],
-      ['tabClaude', 'Claude', 'With the Ask bar'],
+      ['tabClaude', 'Assistant', 'With the Ask bar'],
     ]],
     ['FEEL', [
       ['mood', 'Mood', "The accent follows the song's cover"],
@@ -51,21 +51,21 @@
   let battery = $state(true);
   getPower().then((p) => (battery = p?.battery !== null));
 
-  // one after the other: each save carries every choice, so it must know the one before
-  let last = Promise.resolve();
-  const save = (change: () => Partial<Settings>) =>
-    (last = last.then(async () => {
-      message = '';
-      const c = change();
-      try {
-        await setSettings({ ...prefs, ...c });
-        Object.assign(prefs, c);
-        // a change of the sound itself is always heard
-        click(Object.keys(c).some((k) => k.startsWith('sound')) ? undefined : 'soundToggles');
-      } catch (e) {
-        message = String(e);
-      }
-    }));
+  const save = async (change: () => Partial<Settings>) => {
+    message = '';
+    let sound = false;
+    try {
+      await keep(() => {
+        const c = change();
+        sound = Object.keys(c).some((k) => k.startsWith('sound'));
+        return c;
+      });
+      // a change of the sound itself is always heard
+      click(sound ? undefined : 'soundToggles');
+    } catch (e) {
+      message = String(e);
+    }
+  };
   const flip = (key: Switch) => {
     // nobody could answer it with its tab gone
     if (key === 'tabClaude' && prefs.tabClaude) chatStop();
@@ -91,6 +91,15 @@
   <section class="tile" aria-label={title}>
     <span class="label">{title}</span>
     {#each switches.filter(([key]) => key !== 'pillBattery' || battery) as [key, name, hint]}{@render toggle(name, hint, prefs[key], () => flip(key))}{/each}
+    {#if title === 'TABS'}
+      {#if prefs.tabClaude}
+        <div class="styles" role="radiogroup" aria-label="Assistant">
+          {#each [['claude', 'Claude'], ['chatgpt', 'ChatGPT']] as const as [id, name]}
+            <button role="radio" aria-checked={prefs.agent === id} onclick={() => prefs.agent !== id && save(() => ({ agent: id }))}>{name}</button>
+          {/each}
+        </div>
+      {/if}
+    {/if}
     {#if title === 'FEEL' && prefs.sounds}
       <Slider label="Sound volume" short="VOL" value={loud ?? prefs.soundVolume} onchange={setLoud} />
       <div class="styles" role="radiogroup" aria-label="Sound">
@@ -128,6 +137,7 @@
       </label>
     {/each}
   </fieldset>
+  <button class="plain again" onclick={() => save(() => ({ setup: true }))}>Set up again</button>
   {#if quitting}
     <p class="hint">Quit stip·ple? The Windows taskbar comes back.</p>
     <div class="row">
@@ -135,7 +145,7 @@
       <button class="plain" onclick={() => (quitting = false)}>Stay</button>
     </div>
   {:else}
-    <button class="plain end" onclick={() => (quitting = true)}>Quit stip·ple</button>
+    <button class="plain" onclick={() => (quitting = true)}>Quit stip·ple</button>
   {/if}
 </section>
 
@@ -274,7 +284,7 @@
     background: var(--ink-text);
     color: var(--ink-card);
   }
-  .end {
+  .again {
     margin-top: auto;
   }
   .row {

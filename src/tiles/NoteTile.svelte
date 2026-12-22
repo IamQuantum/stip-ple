@@ -40,8 +40,6 @@
 
 <style>
   .note {
-    min-height: 300px;
-    max-height: 300px;
     padding: 22px;
     display: flex;
     flex-direction: column;
@@ -57,6 +55,7 @@
   }
   textarea {
     flex: 1;
+    contain: size;
     min-height: 0;
     padding: 0;
     resize: none;

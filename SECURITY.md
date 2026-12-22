@@ -16,6 +16,14 @@ Please don't open a public issue. Use **Security → Report a vulnerability** on
 
 The Claude tab runs your own Claude Code with your rights. It starts in an empty folder of its own, without your Claude Code settings, and asks before it changes files, opens most web pages or runs commands that aren't plainly read-only. The card shows the full command or change. What you allow can do anything you can do, so read it first: a web page or a file Claude has read can try to talk it into something.
 
+## ChatGPT follows the same rule
+
+With ChatGPT chosen, the tab runs your own Codex, with a settings folder of its own, so rules in your Codex setup don't apply. It asks before every command it doesn't know as harmless and before every file change, and the card shows all of it. What can't be shown in full is refused. Tools that work without asking (web search, looking at pictures, controlling the browser or the computer, plugins, helper agents) are switched off, and the chat ends if one starts anyway. An allowed command runs with your rights.
+
+## Themes from other people
+
+A theme is taken only if it is exactly a name and eleven colours like `#ff3b30`. Anything else is refused.
+
 ## Known gaps
 
 - The installer is not signed. GitHub shows its SHA-256 next to the download.

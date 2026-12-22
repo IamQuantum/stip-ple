@@ -51,8 +51,6 @@
 
 <style>
   .clipboard {
-    min-height: 300px;
-    max-height: 300px;
     padding: 22px;
     display: flex;
     flex-direction: column;
@@ -68,6 +66,7 @@
   }
   .clips {
     flex: 1;
+    contain: size;
     min-height: 0;
     display: flex;
     flex-direction: column;

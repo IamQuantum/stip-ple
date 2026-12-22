@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onPhone, phone, phoneGot, phoneRing, phoneScreenshot, phoneSeen, phoneSendFile, phoneShareClipboard, type PhoneState } from '../lib/ipc';
   import { dotRow, dotsForPercent } from '../lib/dots';
+  import Board from '../sheet/Board.svelte';
   import { whileVisible } from '../lib/visible';
 
   const ACTIONS: [string, () => Promise<void>][] = [
@@ -11,6 +12,8 @@
   ];
 
   let now = $state<PhoneState | null>(null);
+  // the tiles are drawn only once there is something
+  const shown = $derived(now!);
   // seeing them clears the bar's dots at once; here they stay marked until the tab opens again
   let fresh = $state<string[]>([]);
   let busy = $state('');
@@ -60,20 +63,23 @@
 </script>
 
 {#if now}
+  {#snippet battery()}
   <section class="tile card" aria-label="Phone">
-    <span class="label">{now.name.toUpperCase() || 'PHONE'}</span>
-    <span class="dots level">{now.battery?.level ?? '—'}</span>
+    <span class="label">{shown.name.toUpperCase() || 'PHONE'}</span>
+    <span class="dots level">{shown.battery?.level ?? '—'}</span>
     <div class="bars" aria-hidden="true">
-      {#each dotRow(12, dotsForPercent(now.battery?.level ?? 0, 12)) as d}<span class={d}></span>{/each}
+      {#each dotRow(12, dotsForPercent(shown.battery?.level ?? 0, 12)) as d}<span class={d}></span>{/each}
     </div>
     <span class="status">{status}</span>
   </section>
+  {/snippet}
 
+  {#snippet alerts()}
   <section class="tile card list" aria-label="Notifications">
     <span class="label">NOTIFICATIONS</span>
-    {#if now.alerts.length}
+    {#if shown.alerts.length}
       <ul>
-        {#each now.alerts as a (a.id)}
+        {#each shown.alerts as a (a.id)}
           <li>
             <span class={['mark', { new: fresh.includes(a.app) }]} aria-hidden="true"></span>
             <span class="mono app">{a.app}</span>
@@ -86,20 +92,24 @@
       <span class="status none">No new notifications</span>
     {/if}
   </section>
+  {/snippet}
 
+  {#snippet actions()}
   <section class="tile card" aria-label="Actions">
     <span class="label">ACTIONS</span>
     {#each ACTIONS as [name, act]}
-      <button disabled={now.link !== 'on' || busy !== ''} onclick={() => run(name, act)}>{name}</button>
+      <button disabled={shown.link !== 'on' || busy !== ''} onclick={() => run(name, act)}>{name}</button>
     {/each}
     <p class="told" role="status">{message}</p>
   </section>
+  {/snippet}
 
+  {#snippet got()}
   <section class="tile card got" aria-label="From your phone">
     <span class="label">FROM YOUR PHONE</span>
-    {#if now.got.length}
+    {#if shown.got.length}
       <ul>
-        {#each now.got as g (g.id)}
+        {#each shown.got as g (g.id)}
           <li>
             <span class="mono tag">{g.kind === 'clip' ? 'TEXT' : g.kind === 'picture' ? 'PICTURE' : 'FILE'}</span>
             <span class="text" title={g.name}>{g.name}</span>
@@ -113,24 +123,29 @@
     {:else}
       <span class="status none">What you send from KDE Connect on your phone lands here: a shared screenshot or file, or text with Send clipboard. To send files, drop them on the bar.</span>
     {/if}
-    {#if now.link === 'on' && !now.sync}<span class="status none">What you copy here isn't sent to your phone by itself: clipboard sharing is off in KDE Connect.</span>{/if}
+    {#if shown.link === 'on' && !shown.sync}<span class="status none">What you copy here isn't sent to your phone by itself: clipboard sharing is off in KDE Connect.</span>{/if}
   </section>
+  {/snippet}
+
+  <Board tab="phone" tiles={{ status: battery, alerts, actions, got }} />
 {/if}
 
 <style>
   .card {
-    min-height: 270px;
     padding: 22px;
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-  .list {
-    grid-column: span 2;
+  /* a long list scrolls instead of stretching its tile */
+  .list ul {
+    flex: 1;
+    contain: size;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-off) transparent;
   }
   .got {
-    grid-column: 1 / -1;
-    min-height: 0;
     padding: 16px 22px;
   }
   .got li {

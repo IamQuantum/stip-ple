@@ -110,12 +110,11 @@
   }
   /* as tall as with both sliders: a long list scrolls instead of stretching the Sheet */
   .list {
-    box-sizing: border-box;
-    height: 252px;
+    min-height: 252px;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
     gap: 8px;
     margin-top: 4px;
   }

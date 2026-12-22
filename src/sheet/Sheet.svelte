@@ -1,13 +1,16 @@
 <script lang="ts">
   import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, toggleSeek, update, updateOpen, type ChatState, type Listed, type TabId } from '../lib/ipc';
+  import Board, { editing } from './Board.svelte';
   import InkPicker from './InkPicker.svelte';
+  import Setup from './Setup.svelte';
+  import ThemeEditor from './ThemeEditor.svelte';
   import Settings from './Settings.svelte';
-  import { prefs } from '../lib/settings.svelte';
+  import { agentName, prefs, save } from '../lib/settings.svelte';
   import { whileVisible } from '../lib/visible';
+  import CalendarTile from '../tiles/CalendarTile.svelte';
   import ClaudeTile from '../tiles/ClaudeTile.svelte';
   import ClipboardTile from '../tiles/ClipboardTile.svelte';
   import ClockTile from '../tiles/ClockTile.svelte';
-  import CalendarTile from '../tiles/CalendarTile.svelte';
   import Music from '../music/Music.svelte';
   import NoteTile from '../tiles/NoteTile.svelte';
   import NowPlayingTile from '../tiles/NowPlayingTile.svelte';
@@ -33,13 +36,28 @@
   });
   // the settings page stands in for the tiles until Back, Esc or a tab
   let settings = $state(false);
+  // the theme being made or changed; '' is a new one
+  let theme = $state<string | null>(null);
   // the music view stands in for the Home tiles until Back or Esc
   let music = $state(false);
+  const selected = (id: TabId) => tab === id && !settings && !prefs.setup && theme === null;
   /** The Wi-Fi or Bluetooth list on Home; the bar's network icon opens it too. */
   let { list = $bindable(null) }: { list?: Listed | null } = $props();
   $effect(() => {
-    if (list) [tab, music, settings] = ['home', false, false];
+    if (list) [tab, music, settings, theme] = ['home', false, false, null];
   });
+
+  // going anywhere else ends the setup
+  const endSetup = () => prefs.setup && save(() => ({ setup: false })).catch(() => {});
+
+  // only the tabs have tiles; the pages that stand in for them don't
+  const board = $derived(!prefs.setup && theme === null && !settings && !(tab === 'home' && music));
+  $effect(() => {
+    if (!board) editing.on = false;
+  });
+  $effect(() => whileVisible(() => () => (editing.on = false)));
+  const moved = $derived(!!prefs.tiles[tab]);
+  const reset = () => save(() => ({ tiles: { ...prefs.tiles, [tab]: undefined } })).catch(() => {});
 
   let talk = $state<ChatState | null>(null);
   let question = $state('');
@@ -53,7 +71,7 @@
       chat().then((s) => {
         talk = s;
         // a question that came while the Sheet was closed
-        if (s?.asks.length) [tab, music, list, settings] = ['claude', false, null, false];
+        if (s?.asks.length) [tab, music, list, settings, theme] = ['claude', false, null, false, null];
       });
       return () => {};
     }),
@@ -69,14 +87,17 @@
     e.preventDefault();
     // while Claude answers, the next message can be typed but not sent
     if (!question.trim() || talk?.busy) return;
+    endSetup();
     chatSend(question);
     question = '';
-    [tab, music, list, settings] = ['claude', false, null, false];
+    [tab, music, list, settings, theme] = ['claude', false, null, false, null];
   };
 
   const onkeydown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
-      if (settings) settings = false;
+      if (editing.on) editing.on = false;
+      else if (theme !== null) theme = null;
+      else if (settings) settings = false;
       else if (tab === 'home' && music) music = false;
       else hideSheet();
       return;
@@ -97,53 +118,74 @@
 
 <svelte:window {onkeydown} />
 
+{#snippet clock()}<ClockTile />{/snippet}
+{#snippet weather()}<WeatherTile />{/snippet}
+{#snippet calendar()}<CalendarTile />{/snippet}
+{#snippet playing()}<NowPlayingTile onopen={() => ([music, list] = [true, null])} />{/snippet}
+{#snippet system()}<SystemTile />{/snippet}
+{#snippet toggles()}<TogglesTile bind:list />{/snippet}
+{#snippet todo()}<TodoTile />{/snippet}
+{#snippet note()}<NoteTile />{/snippet}
+{#snippet clipboard()}<ClipboardTile />{/snippet}
+{#snippet conversation()}<ClaudeTile {talk} />{/snippet}
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onbackdrop}>
   <div class="sheet">
     <div class="head">
       <div class="tabs" role="tablist">
         {#each shown as [id, name]}
-          <button role="tab" aria-selected={tab === id && !settings} class={{ sel: tab === id && !settings }} onclick={() => ([tab, music, list, settings] = [id, false, null, false])}>
-            {name}
+          <button role="tab" aria-selected={selected(id)} class={{ sel: selected(id) }} onclick={() => (endSetup(), ([tab, music, list, settings, theme] = [id, false, null, false, null]))}>
+            {id === 'claude' ? agentName() : name}
           </button>
         {/each}
       </div>
       {#if newer}<button class="newer" title="Open the download page" onclick={updateOpen}>{newer} IS OUT</button>{/if}
-      <button class="gear" aria-label="Settings" aria-pressed={settings} title="Settings" onclick={() => ((settings = !settings), (list = null))}>
+      {#if board}
+        <button class="gear" aria-label="Arrange the tiles" aria-pressed={editing.on} title="Arrange the tiles" onclick={() => ((editing.on = !editing.on), (list = null))}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 4h9v7H4zM17 4h3v7h-3zM4 15h5v5H4zM13 15h7v5h-7z" />
+          </svg>
+        </button>
+      {/if}
+      <button class="gear" aria-label="Settings" aria-pressed={settings} title="Settings" onclick={() => (endSetup(), (settings = !settings || theme !== null), (theme = null), (list = null))}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" />
         </svg>
       </button>
-      <InkPicker />
+      <InkPicker onedit={(name) => (endSetup(), (theme = name), (settings = false), (list = null))} />
     </div>
 
     <div class="grid" role="tabpanel">
-      {#if settings}
+      {#if prefs.setup}
+        <Setup ondone={() => ((settings = false), endSetup())} />
+      {:else if theme !== null}
+        <ThemeEditor name={theme} onback={() => (theme = null)} />
+      {:else if settings}
         <Settings onback={() => (settings = false)} />
       {:else if tab === 'home' && music}
         <Music onback={() => (music = false)} />
       {:else if tab === 'home'}
-        <ClockTile />
-        <WeatherTile />
-        <CalendarTile />
-        <NowPlayingTile onopen={() => ([music, list] = [true, null])} />
-        <SystemTile />
-        <TogglesTile bind:list />
+        <Board {tab} tiles={{ clock, weather, calendar, music: playing, system, toggles }} />
       {:else if tab === 'phone'}
         <PhoneTab />
       {:else if tab === 'notes'}
-        <TodoTile />
-        <NoteTile />
-        <ClipboardTile />
+        <Board {tab} tiles={{ todo, note, clipboard }} />
       {:else}
-        <ClaudeTile {talk} />
+        <Board {tab} tiles={{ chat: conversation }} />
       {/if}
     </div>
 
-    {#if prefs.tabClaude}
+    {#if editing.on}
+      <div class="tile ask arrange">
+        <span>Drag a tile to move it, or its corner to change its size.</span>
+        {#if moved}<button class="seek" onclick={reset}>Reset this tab</button>{/if}
+        <button class="seek done" onclick={() => (editing.on = false)}>Done</button>
+      </div>
+    {:else if prefs.tabClaude}
     <form class="tile ask" onsubmit={ask}>
       <span class="dots star" aria-hidden="true">✳</span>
-      <input aria-label="Ask Claude" placeholder="Ask Claude…" autocomplete="off" bind:value={question} />
+      <input aria-label={`Ask ${agentName()}`} placeholder={`Ask ${agentName()}…`} autocomplete="off" bind:value={question} />
       <button type="button" class="seek" aria-label={`Search${KEYS[prefs.shortcut] && ` (${KEYS[prefs.shortcut]})`}`} onclick={toggleSeek}>
         {KEYS[prefs.shortcut] && `${KEYS[prefs.shortcut].toUpperCase()} · `}SEEK
       </button>
@@ -156,8 +198,22 @@
   .backdrop {
     height: 100vh;
   }
+  .arrange span {
+    flex: 1;
+    font-size: 13px;
+    color: var(--ink-sub);
+  }
+  .arrange {
+    min-height: 64px;
+    box-sizing: border-box;
+  }
+  .seek.done {
+    background: var(--ink-text);
+    color: var(--ink-card);
+  }
   .sheet {
     box-sizing: border-box;
+    max-height: 100%;
     padding: 16px;
     background: var(--ink-panel);
     border: 1px solid var(--ink-border);
@@ -207,6 +263,9 @@
   .newer + .gear {
     margin-left: 8px;
   }
+  .gear + .gear {
+    margin-left: 0;
+  }
   .newer:focus-visible {
     outline: 2px solid var(--ink-accent);
   }
@@ -231,7 +290,18 @@
   .gear:focus-visible {
     outline: 2px solid var(--ink-accent);
   }
+  .head,
+  .ask {
+    flex-shrink: 0;
+  }
   .grid {
+    /* a tall layout scrolls; the room around it is for outlines */
+    min-height: 0;
+    margin: -4px;
+    padding: 4px;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-off) transparent;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
