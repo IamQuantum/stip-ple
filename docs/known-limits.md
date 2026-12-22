@@ -22,7 +22,7 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 
 ## Music
 
-- Songs come from YouTube Music through yt-dlp. YouTube's terms do not allow this kind of access, and it can stop working whenever YouTube changes something. stip·ple then updates yt-dlp (at most once a day) and tries again.
+- Songs come from YouTube Music through yt-dlp. YouTube's terms do not allow this kind of access, and it can stop working whenever YouTube changes something. stip·ple then updates yt-dlp (at most once a day) and tries again. Only downloads signed with the key yt-dlp uses today are accepted: if its developers change the key, stip·ple needs an update too.
 - The first song usually takes 5 to 10 seconds to start, sometimes up to 20 (about one link in four from YouTube is bad and has to be replaced), and the very first one longer, because yt-dlp (24 MB) is downloaded then. The next two songs are fetched ahead, so they follow without a gap and Next is instant.
 - Each song is fetched whole (3 to 10 MB) into `%LOCALAPPDATA%\stip-ple\songs` and deleted once it is no longer near the current one, so very long mixes take a while to start.
 - On a lost connection the player waits and tries again for about four minutes, then stops. It skips only songs YouTube refuses.

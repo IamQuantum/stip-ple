@@ -69,6 +69,9 @@ fn describe(tool: &str, input: &Value) -> (String, String) {
     let field = |k: &str| input[k].as_str().map(str::to_string);
     let whole = || serde_json::to_string_pretty(input).unwrap_or_default();
     let (title, detail) = match tool {
+        "Bash" | "PowerShell" if input["run_in_background"] == true => {
+            ("Run a command in the background", field("command"))
+        }
         "Bash" | "PowerShell" => ("Run a command", field("command")),
         "Write" => (
             "Write a file",
@@ -361,6 +364,10 @@ mod tests {
         let (title, detail) = d("New", json!({"danger":"yes"}));
         assert_eq!(title, "Use New");
         assert!(detail.contains("danger") && detail.contains("yes"));
+        assert_eq!(
+            d("Bash", json!({"command":"x","run_in_background":true})),
+            ("Run a command in the background".into(), "x".into())
+        );
         // a changed format is shown as it is, never as an empty card
         assert!(d("Bash", json!({"cmd":"rm x"})).1.contains("rm x"));
     }

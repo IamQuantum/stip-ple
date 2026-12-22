@@ -96,6 +96,19 @@ fn monitors(app: &AppHandle) -> Vec<Monitor> {
         .collect()
 }
 
+fn own_page(url: &tauri::Url) -> bool {
+    url.host_str() == Some("tauri.localhost")
+        || cfg!(debug_assertions) && url.host_str() == Some("localhost")
+}
+
+/// The windows show stip·ple's own pages only. That is also why Tauri's default of leaving
+/// SmartScreen off (`msSmartScreenProtection` in tauri.conf.json) is safe to keep.
+fn stay() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("stay")
+        .on_navigation(|_, url| own_page(url))
+        .build()
+}
+
 /// Put the bar across the top of the primary monitor and (re)claim its space as an app bar.
 fn place_bar(app: &AppHandle) {
     let Some(bar) = app.get_webview_window("bar") else {
@@ -234,6 +247,7 @@ pub fn run() {
     window_list::note_current_app();
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(stay())
         .manage(SheetState::default())
         .manage(meters::MeterState::default())
         .invoke_handler(tauri::generate_handler![
@@ -383,4 +397,17 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_own_pages_open() {
+        let own = |u: &str| super::own_page(&u.parse().unwrap());
+        assert!(own("http://tauri.localhost/sheet.html"));
+        assert!(!own("https://example.com/"));
+        assert!(!own("https://tauri.localhost.example.com/"));
+        assert!(!own("file:///C:/a.html"));
+        assert!(!own("data:text/html,x"));
+    }
 }

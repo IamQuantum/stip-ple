@@ -1,6 +1,6 @@
 [package]
 name = "stip-ple"
-version = "1.0.0"
+version = "1.0.1"
 description = "stip·ple: a dot-matrix top bar for Windows 11"
 authors = ["Aditya Bhatia"]
 edition = "2024"
