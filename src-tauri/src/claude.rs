@@ -22,6 +22,8 @@ use windows::Win32::System::Threading::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
 use windows::core::Owned;
 
 const MISSING: &str = "Claude Code isn't installed";
+/// Where the conversation to go on with is kept.
+const SESSION: &str = "claude-session";
 /// How long it stays ready after an answer.
 const IDLE: Duration = Duration::from_secs(5 * 60);
 /// How often a growing answer is sent to the page.
@@ -199,7 +201,7 @@ impl Chat {
     /// Sends the prompt, starting Claude Code first if it isn't running.
     fn deliver(&mut self, app: &AppHandle) {
         if self.process.is_none() {
-            let id = store::session();
+            let id = store::setting(SESSION);
             self.run += 1;
             let run = self.run;
             let (a, b) = (app.clone(), app.clone());
@@ -250,8 +252,8 @@ fn heard(app: &AppHandle, run: u64, line: &str) {
         Heard::Text if c.told.is_some_and(|t| t.elapsed() < TEXT_EVERY) => return,
         Heard::Text | Heard::Changed => {}
         Heard::Session(id) => {
-            if store::session() != id {
-                store::set_session(&id);
+            if store::setting(SESSION) != id {
+                store::set_setting(SESSION, &id);
             }
             return;
         }
@@ -263,7 +265,7 @@ fn heard(app: &AppHandle, run: u64, line: &str) {
         Heard::Paid => c.end_process(),
         Heard::Gone => {
             c.end_process();
-            store::set_session("");
+            store::set_setting(SESSION, "");
             c.deliver(app);
         }
         Heard::Done => {
@@ -291,7 +293,7 @@ fn end_when_unused(message: u64) {
 #[tauri::command]
 pub async fn chat() -> ChatState {
     let mut c = CHAT.lock().unwrap();
-    c.state.earlier = c.state.turns.is_empty() && !store::session().is_empty();
+    c.state.earlier = c.state.turns.is_empty() && !store::setting(SESSION).is_empty();
     c.state.clone()
 }
 
@@ -349,7 +351,7 @@ pub async fn chat_new(app: AppHandle) {
     c.end_process();
     c.message += 1;
     c.state = ChatState::new();
-    store::set_session("");
+    store::set_setting(SESSION, "");
     c.tell(&app);
 }
 

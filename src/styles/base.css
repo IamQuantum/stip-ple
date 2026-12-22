@@ -24,3 +24,82 @@ button {
   border-radius: 28px;
   box-sizing: border-box;
 }
+/* a message: the accent is hard to read as text in some Inks, so it is only the dot */
+.told:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ink-accent);
+}
+/* typed, so that a change of Ink fades everywhere at once */
+@property --ink-panel {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-border {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-card {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-chip {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-text {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-sub {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-quiet {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-off {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-art {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ink-on-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+.fading {
+  transition: --ink-panel 450ms,
+    --ink-border 450ms,
+    --ink-card 450ms,
+    --ink-chip 450ms,
+    --ink-text 450ms,
+    --ink-sub 450ms,
+    --ink-quiet 450ms,
+    --ink-off 450ms,
+    --ink-art 450ms,
+    --ink-accent 450ms,
+    --ink-on-accent 450ms;
+}

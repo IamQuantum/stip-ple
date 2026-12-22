@@ -196,3 +196,23 @@ export const chatSignIn = (): Promise<void> => invoke('chat_sign_in');
 export const onChatAlert = (cb: (what: 'asks' | 'done') => void) => listen<'asks' | 'done'>('chat-alert', (e) => cb(e.payload));
 /** A question is waiting for an answer. */
 export const onChatWaiting = (cb: (waiting: boolean) => void) => listen<boolean>('chat-waiting', (e) => cb(e.payload));
+
+/** The chosen Ink's name; empty before one was chosen. */
+export const ink = (): Promise<string> => invoke('ink');
+/** Kept, and told to both windows. */
+export const inkSet = (name: string): Promise<void> => invoke('ink_set', { name });
+export const onInk = (cb: (name: string) => void) => listen<string>('ink', (e) => cb(e.payload));
+
+export type Place = { name: string; region: string; lat: number; lon: number };
+/** Whole degrees Celsius. `at` is the place's own time; `old`: it couldn't be asked for again. */
+export type Weather = { place: string; now: number; high: number; low: number; sky: string; at: string; old: boolean };
+/** null before a place was chosen. */
+export const weather = (): Promise<Weather | null> => invoke('weather');
+export const weatherPlaces = (name: string): Promise<Place[]> => invoke('weather_places', { name });
+export const weatherSet = (place: Place): Promise<void> => invoke('weather_set', { place });
+
+/** A song's lines with the second each starts at; empty when it has none. */
+export type Lyrics = [number, string][];
+export const lyrics = (title: string, artist: string, duration: number): Promise<Lyrics> => invoke('lyrics', { title, artist, duration });
+export const lyricsOn = (): Promise<boolean> => invoke('lyrics_on');
+export const lyricsSet = (on: boolean): Promise<void> => invoke('lyrics_set', { on });

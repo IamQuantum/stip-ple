@@ -11,6 +11,7 @@ mod http;
 mod icons;
 mod kdeconnect;
 mod keys;
+mod lyrics;
 mod meters;
 mod network;
 mod now_playing;
@@ -26,6 +27,7 @@ mod toggles;
 mod tray_data;
 mod tray_host;
 mod tray_window;
+mod weather;
 mod window_list;
 mod ytdlp;
 mod ytmusic;
@@ -289,6 +291,14 @@ pub fn run() {
             store::todo_remove,
             store::note,
             store::note_save,
+            store::ink,
+            store::ink_set,
+            weather::weather,
+            weather::weather_places,
+            weather::weather_set,
+            lyrics::lyrics,
+            lyrics::lyrics_on,
+            lyrics::lyrics_set,
             clipboard::clips,
             clipboard::clip_copy,
             clipboard::clipboard_settings,

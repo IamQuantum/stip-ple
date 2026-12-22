@@ -72,3 +72,9 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - While a chat is in use it takes about 160 MB more; it ends five minutes after the last answer. The next message goes on with the same chat.
 - After a restart the Claude tab starts empty, although Claude still remembers. Claude Code keeps its own copy of every chat in `%USERPROFILE%\.claude\projects`.
 - Plain text only, and the last 100 messages.
+
+## Weather and lyrics
+
+- Weather comes from Open-Meteo for the typed city, in Celsius. Only the typed name and the chosen city's coordinates are sent; Windows' location is not used. It is asked for when the Sheet opens, at most every 30 minutes. After a failure the last weather stays, with its time, until stip·ple restarts.
+- Weather uses WinHTTP instead of the client the rest of the app uses. That one refused `api.open-meteo.com` with a secure-connection error on this laptop although the certificate is valid and not revoked; why is not known.
+- Lyrics are off until turned on. While on, the title, artist and length of each song seen in the open Sheet go to LRCLIB. Songs without timed lyrics there show an empty line, and a version of another length can be off by a moment.

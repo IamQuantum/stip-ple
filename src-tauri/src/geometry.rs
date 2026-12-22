@@ -26,7 +26,8 @@ pub struct Monitor {
 
 pub const BAR_HEIGHT_DIP: f64 = 44.0;
 pub const SHEET_WIDTH_DIP: f64 = 1040.0;
-pub const SHEET_HEIGHT_DIP: f64 = 640.0;
+/// The panel is lower; this leaves room for the open row of Inks.
+pub const SHEET_HEIGHT_DIP: f64 = 720.0;
 pub const SHEET_GAP_DIP: f64 = 8.0;
 
 fn px(dip: f64, scale: f64) -> i32 {
@@ -171,7 +172,7 @@ mod tests {
             bottom: 44,
         };
         let s = sheet_rect(&bar, 1.0);
-        assert_eq!((s.width(), s.left, s.top, s.height()), (1040, 440, 52, 640));
+        assert_eq!((s.width(), s.left, s.top, s.height()), (1040, 440, 52, 720));
 
         let bar = Rect {
             left: 0,

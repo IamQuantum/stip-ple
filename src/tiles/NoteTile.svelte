@@ -34,7 +34,7 @@
 
 <section class="tile note" aria-label="Quick note">
   <span class="label">QUICK NOTE</span>
-  <p class="error" role="status">{error}</p>
+  <p class="error told" role="status">{error}</p>
   <textarea aria-label="Quick note" spellcheck="false" bind:value={text} oninput={later}></textarea>
 </section>
 
@@ -50,7 +50,7 @@
   .error {
     margin: 0;
     font-size: 13px;
-    color: var(--ink-accent);
+    color: var(--ink-text);
   }
   .error:empty {
     display: none;

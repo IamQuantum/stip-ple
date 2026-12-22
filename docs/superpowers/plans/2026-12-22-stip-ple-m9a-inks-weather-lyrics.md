@@ -47,9 +47,9 @@
 - Rust: `store::setting(key: &str) -> String` and `store::set_setting(key: &str, value: &str)` (these replace `session` and `set_session`, whose key becomes an argument); commands `ink() -> String`, `ink_set(name)` (saves, emits `ink`).
 - `inks.ts`: `startInk(): Promise<void>` asks for the Ink, applies it, then follows `ink` events; a failure or unknown name gives Night. Both `main.ts` files mount after it.
 
-- [ ] **Step 1: Failing tests.** Rust: `settings_are_kept_apart`. `inks.test.ts`: `the first paint has the chosen Ink` (variables are Paper's when `startInk` resolves), `an unknown Ink is Night`, `follows a change made in the other window`, `text can be read in every Ink` (`text`, `sub`, `quiet` on `panel`, `card`, `chip`: at least 4.5; `quiet` on Night's and Lime's `chip` measures 4.5). `InkPicker.test.ts`: the label `NIGHT INK` is a button; it opens seven radio buttons named `Night` to `Sage`; choosing `Lime` calls `ink_set` and marks it; Esc closes the row and not the Sheet.
-- [ ] **Step 2:** run, see them fail. **Step 3: Implement.** The row opens in the Sheet's head beside the tabs: seven 24 px circles, half `panel`, half `accent`, a ring on the chosen one. Error messages become `--ink-text` with an accent dot before them.
-- [ ] **Step 4:** `npm test`, `npm run check`, `cargo test --offline`. **Step 5:** a photo of the bar, all four tabs, Seek and the tray flyout in each Ink; fix what can't be read. Snapshot.
+- [x] **Step 1: Failing tests.** Rust: `settings_are_kept_apart`. `inks.test.ts`: `the first paint has the chosen Ink` (variables are Paper's when `startInk` resolves), `an unknown Ink is Night`, `follows a change made in the other window`, `text can be read in every Ink` (`text`, `sub`, `quiet` on `panel`, `card`, `chip`: at least 4.5; `quiet` on Night's and Lime's `chip` measures 4.5). `InkPicker.test.ts`: the label `NIGHT INK` is a button; it opens seven radio buttons named `Night` to `Sage`; choosing `Lime` calls `ink_set` and marks it; Esc closes the row and not the Sheet.
+- [x] **Step 2:** run, see them fail. **Step 3: Implement.** The row opens in the Sheet's head beside the tabs: seven 24 px circles, half `panel`, half `accent`, a ring on the chosen one. Error messages become `--ink-text` with an accent dot before them.
+- [x] **Step 4:** `npm test`, `npm run check`, `cargo test --offline`. **Step 5:** a photo of the bar, all four tabs, Seek and the tray flyout in each Ink; fix what can't be read. Snapshot.
 
 ### Task 2: Weather
 
@@ -57,8 +57,8 @@
 
 **Interfaces — produces:** `Weather { place, now: i32, high: i32, low: i32, sky: &'static str, at: String }`; `Place { name, region, lat, lon }`; commands `weather() -> Result<Option<Weather>, String>` (None: no place chosen), `weather_places(name) -> Result<Vec<Place>, String>`, `weather_set(place: Place)`. An answer is kept for 30 minutes.
 
-- [ ] **Step 1: Failing tests.** Rust, on saved answers: `reads_an_answer`; `every_code_has_a_word` (0 `Clear`, 1–2 `Partly cloudy`, 3 `Cloudy`, 45–48 `Fog`, 51–57 `Drizzle`, 61–67 and 80–82 `Rain`, 71–77 and 85–86 `Snow`, 95–99 `Storm`, others empty); `place_names_are_escaped`; `no_match_is_an_empty_list`; `minus_nothing_is_zero` (-0.4 shows 0). Page: no place shows a field `Your city`, Enter lists matches with region, a click saves; weather shows the temperature in Doto, the word, high and low; `keeps the last weather` with its time when a refresh fails; the place name is a button that changes it.
-- [ ] **Step 2–4:** fail, implement, all green; one ignored live test for London. **Step 5:** Snapshot.
+- [x] **Step 1: Failing tests.** Rust, on saved answers: `reads_an_answer`; `every_code_has_a_word` (0 `Clear`, 1–2 `Partly cloudy`, 3 `Cloudy`, 45–48 `Fog`, 51–57 `Drizzle`, 61–67 and 80–82 `Rain`, 71–77 and 85–86 `Snow`, 95–99 `Storm`, others empty); `place_names_are_escaped`; `no_match_is_an_empty_list`; `minus_nothing_is_zero` (-0.4 shows 0). Page: no place shows a field `Your city`, Enter lists matches with region, a click saves; weather shows the temperature in Doto, the word, high and low; `keeps the last weather` with its time when a refresh fails; the place name is a button that changes it.
+- [x] **Step 2–4:** fail, implement, all green; one ignored live test for London. **Step 5:** Snapshot.
 
 ### Task 3: One line of lyrics
 
@@ -66,14 +66,22 @@
 
 **Interfaces — produces:** commands `lyrics(title, artist, duration) -> Result<Vec<(f64, String)>, String>` (empty: none; the last song's answer is kept), `lyrics_on() -> bool`, `lyrics_set(on)`; `lineAt(lines, position): string`.
 
-- [ ] **Step 1: Failing tests.** Rust: `reads_timed_lines` (`[01:02.50]x` is 62.5; lines without a time and empty answers give nothing). Page: `lineAt` before the first line is empty; a `LYRICS` toggle in the Now playing tile, off at first and nothing asked for; on, the line changes with the song and stops while paused; `late lyrics are dropped`.
-- [ ] **Step 2–4:** fail, implement (one timer set for the next line, only while the Sheet is visible and the song plays), all green. **Step 5:** Snapshot.
+- [x] **Step 1: Failing tests.** Rust: `reads_timed_lines` (`[01:02.50]x` is 62.5; lines without a time and empty answers give nothing). Page: `lineAt` before the first line is empty; a `LYRICS` toggle in the Now playing tile, off at first and nothing asked for; on, the line changes with the song and stops while paused; `late lyrics are dropped`.
+- [x] **Step 2–4:** fail, implement (one timer set for the next line, only while the Sheet is visible and the song plays), all green. **Step 5:** Snapshot.
 
 ### Task 4: Hand check and docs
 
-- [ ] Installed build: each Ink, kept after a restart; weather for a real city, then with a wrong one; lyrics in time with a song (muted).
-- [ ] `docs/perf.md`, `docs/known-limits.md` (sources, what is sent, lyrics missing for many songs), roadmap rows 6 and 9, installer.
+- [x] Installed build: each Ink, kept after a restart; weather for a real city, then with a wrong one; lyrics in time with a song (muted).
+- [x] `docs/perf.md`, `docs/known-limits.md` (sources, what is sent, lyrics missing for many songs), roadmap rows 6 and 9, installer.
 
 ## Left out
 
 Weather in the pill (later, with a setting for what the pill shows: Milestone 9), forecasts, a Fahrenheit switch, a full lyrics page, and following Windows' light or dark mode.
+
+## Changes made while building
+
+- `api.open-meteo.com` refuses Windows' usual client on this laptop, so `weather.rs` uses WinHTTP, with the certificate and its revocation still checked, and three short tries.
+- Aditya chose a drawer of tiny panels (one per Ink) instead of the circles. It slides open under the tabs and stays open while comparing; a new Ink fades in. The Sheet's window is 720 high to fit it.
+- Ember is deeper: red-orange accent #D93600 on warm peach.
+- The city has a pencil beside it, and Keep or Esc leaves it as it was.
+- The Notes tab was not photographed in each Ink, because it shows private text; the contrast test covers its colours.

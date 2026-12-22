@@ -11,10 +11,10 @@ Only Milestone 1 has a detailed plan so far: `2026-12-20-stip-ple-m1-foundation.
 | 3 | Tray | Every app's tray icon shows on the right of the bar, with left/right click and menus working (VPN must work) | The hardest Windows work in the project; study YASB's MIT-licensed method first |
 | 4 | Seek | Alt + Space opens the floating search: apps, Settings pages, files by name in the user's own folders; offline only | Taking over Alt + Space reliably |
 | 5 | Notes | To-do and quick note in one local SQLite file; Windows' clipboard history; screenshot and recording through Snipping Tool | Clipboard history privacy (never leaves the laptop) |
-| 6 | Music | Now playing for any player (Windows media controls), the built-in YouTube Music player (search, queue, gapless, own playlists). Built before Milestones 4 and 5. Weather and optional lyrics are still to come, in their own plan | yt-dlp breaking when YouTube changes; keep it updatable |
+| 6 | Music | Now playing for any player (Windows media controls), the built-in YouTube Music player (search, queue, gapless, own playlists). Built before Milestones 4 and 5. Weather and optional lyrics came with the Inks, in their own plan (9a) | yt-dlp breaking when YouTube changes; keep it updatable |
 | 7 | Phone | Phone battery, WhatsApp/Instagram/Gmail/call notifications with dots and Pulses, ring phone, send file, share clipboard, via KDE Connect | KDE Connect's interface on Windows |
 | 8 | Claude | The Claude tab and the Ask bar run Claude Code with Aditya's subscription; risky actions ask first | Permission rules; check the subscription terms first |
-| 9 | Polish and release | Settings page, choosing what the pill shows (weather and other parts), all seven Inks plus Mood, sounds, the dot-by-dot startup animation, installer, README with demo GIF and the memory comparison table | Staying under the memory budget with everything on |
+| 9 | Polish and release | Settings page, choosing what the pill shows (weather and other parts), Mood (the seven Inks can be chosen since 9a), sounds, the dot-by-dot startup animation, installer, README with demo GIF and the memory comparison table | Staying under the memory budget with everything on |
 
 Order: 1 and 2 make the bar usable every day; 3 is next because the taskbar can't stay hidden without the tray; the rest are independent and can be reordered.
 

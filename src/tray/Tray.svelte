@@ -39,6 +39,10 @@
 </div>
 
 <style>
+  /* many tray icons are plain white, made for a dark taskbar: the edge keeps them visible in light Inks */
+  img {
+    filter: drop-shadow(0 0 0.5px var(--ink-quiet)) drop-shadow(0 0 1px var(--ink-quiet));
+  }
   .flyout {
     box-sizing: border-box;
     height: 100vh;

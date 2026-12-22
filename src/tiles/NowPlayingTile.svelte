@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { mediaNext, mediaPrevious, mediaToggle, nowPlaying, onNowPlaying, playerSeek, type NowPlaying } from '../lib/ipc';
+  import { lyrics, lyricsOn, lyricsSet, mediaNext, mediaPrevious, mediaToggle, nowPlaying, onNowPlaying, playerSeek, type Lyrics, type NowPlaying } from '../lib/ipc';
   import { dotRow, dotsForPercent } from '../lib/dots';
+  import { lineAt } from '../lib/lyrics';
   import { whileVisible } from '../lib/visible';
 
   let { onopen }: { onopen?: () => void } = $props();
@@ -31,6 +32,53 @@
       const step = () => {
         position = now.position + (Date.now() - since) / 1000;
         timer = setTimeout(step, Math.max(1000, (now.duration / 30) * 1000));
+      };
+      step();
+      return () => clearTimeout(timer);
+    });
+  });
+
+  // one line of lyrics, only when turned on
+  let singing = $state(false);
+  let lines = $state.raw<Lyrics>([]);
+  let line = $state('');
+  lyricsOn().then(
+    (on) => (singing = !!on),
+    () => {},
+  );
+  const flip = () => lyricsSet((singing = !singing));
+  const title = $derived(song?.title);
+  const artist = $derived(song?.artist);
+  const duration = $derived(song?.duration);
+  $effect(() => {
+    lines = [];
+    if (!singing || !title || !artist || !duration) return;
+    const [t, a, d] = [title, artist, duration];
+    let current = true;
+    let asked = false;
+    const stop = whileVisible(() => {
+      if (!asked) lyrics(t, a, d).then((l) => current && (lines = l), () => (asked = false));
+      asked = true;
+      return () => {};
+    });
+    return () => {
+      current = false;
+      stop();
+    };
+  });
+  // one step per line, and only while the song moves and the Sheet is open
+  $effect(() => {
+    const [now, all] = [song, lines];
+    line = '';
+    if (!now || !all.length) return;
+    const from = since;
+    return whileVisible(() => {
+      let timer: ReturnType<typeof setTimeout>;
+      const step = () => {
+        const at = now.position + (now.playing ? (Date.now() - from) / 1000 : 0);
+        const [text, next] = lineAt(all, at);
+        line = text;
+        if (now.playing && next !== undefined) timer = setTimeout(step, Math.max(50, (next - at) * 1000));
       };
       step();
       return () => clearTimeout(timer);
@@ -73,6 +121,7 @@
     {#if song}
       <span class="dots title" title={song.title}>{song.title}</span>
       <span class="artist">{song.artist}</span>
+      {#if singing}<span class="lyric" title={line}>{line}</span>{/if}
       {#if song.own}
         <div
           class="row seek"
@@ -98,6 +147,13 @@
         {@render round('Previous', 'M19 5 9 12l10 7V5zM5 5v14', mediaPrevious, 'Ctrl + ←')}
         {@render round(song.playing ? 'Pause' : 'Play', song.playing ? 'M8 5v14M16 5v14' : 'm7 4 13 8-13 8V4z', mediaToggle, 'Space', true)}
         {@render round('Next', 'm5 5 10 7-10 7V5zM19 5v14', mediaNext, 'Ctrl + →')}
+      {/if}
+      {#if song}
+        <button class={{ main: singing }} aria-label="Lyrics" aria-pressed={singing} title="Lyrics" onclick={flip}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 11h11M4 16h16M4 21h8" />
+          </svg>
+        </button>
       {/if}
       {#if onopen}
         {@render round('Search for a song', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4', onopen)}
@@ -142,6 +198,7 @@
     text-transform: uppercase;
   }
   .title,
+  .lyric,
   .artist {
     white-space: nowrap;
     overflow: hidden;
@@ -151,6 +208,11 @@
     min-height: 16px;
     font-size: 13px;
     color: var(--ink-sub);
+  }
+  .lyric {
+    min-height: 17px;
+    font: 500 13px 'Inter', sans-serif;
+    color: var(--ink-text);
   }
   .row {
     display: flex;

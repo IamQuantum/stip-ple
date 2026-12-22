@@ -26,7 +26,7 @@
 
 <section class="tile clipboard" aria-label="Clipboard">
   <span class="label">CLIPBOARD</span>
-  <p class="message" role="status">{message}</p>
+  <p class="message told" role="status">{message}</p>
   {#if list === null}
     <p class="off">Clipboard history is off</p>
     <button class="turn-on" onclick={clipboardSettings}>Turn it on</button>
@@ -61,7 +61,7 @@
   .message {
     margin: 0;
     font-size: 12px;
-    color: var(--ink-accent);
+    color: var(--ink-text);
   }
   .message:empty {
     display: none;
