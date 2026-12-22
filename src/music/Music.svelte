@@ -222,13 +222,12 @@
     grid-column: 1 / -1;
     height: 447px;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto minmax(0, 1fr);
     gap: 12px;
   }
   .find,
   .queue {
-    grid-column: span 2;
     padding: 16px;
     display: flex;
     flex-direction: column;
