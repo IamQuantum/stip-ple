@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { Theme } from './themes';
+import type { Box } from './tiles';
 
 export type TabId = 'home' | 'phone' | 'notes' | 'claude';
 
@@ -197,7 +199,7 @@ export const update = (): Promise<string | null> => invoke('update');
 /** Its page in the browser. */
 export const updateOpen = (): Promise<void> => invoke('update_open');
 
-export const SIGN_IN = 'Sign in to Claude Code first';
+export const needsSignIn = (problem: string) => problem.startsWith('Sign in to ');
 export const chat = (): Promise<ChatState> => invoke('chat');
 /** Sent while the Sheet can be seen; ask `chat` when it opens. */
 export const onChat = (cb: (s: ChatState) => void) => listen<ChatState>('chat', (e) => cb(e.payload));
@@ -205,7 +207,7 @@ export const chatSend = (text: string): Promise<void> => invoke('chat_send', { t
 export const chatAnswer = (id: string, allow: boolean): Promise<void> => invoke('chat_answer', { id, allow });
 export const chatStop = (): Promise<void> => invoke('chat_stop');
 export const chatNew = (): Promise<void> => invoke('chat_new');
-/** Claude Code's own sign-in, in its own window. */
+/** The sign-in of Claude Code or Codex, in its own window. */
 export const chatSignIn = (): Promise<void> => invoke('chat_sign_in');
 /** With the Sheet closed: Claude asks something, or has answered. */
 export const onChatAlert = (cb: (what: 'asks' | 'done') => void) => listen<'asks' | 'done'>('chat-alert', (e) => cb(e.payload));
@@ -217,6 +219,9 @@ export const ink = (): Promise<string> => invoke('ink');
 /** Kept, and told to both windows. */
 export const inkSet = (name: string): Promise<void> => invoke('ink_set', { name });
 export const onInk = (cb: (name: string) => void) => listen<string>('ink', (e) => cb(e.payload));
+
+/** Saves a theme as a file in Downloads and shows it there. */
+export const themeFile = (name: string, text: string): Promise<void> => invoke('theme_file', { name, text });
 
 export type Place = { name: string; region: string; lat: number; lon: number };
 /** Whole degrees Celsius. `at` is the place's own time; `old`: it couldn't be asked for again. */
@@ -244,6 +249,8 @@ export type Settings = {
   tabPhone: boolean;
   tabNotes: boolean;
   tabClaude: boolean;
+  /** Who answers there. */
+  agent: 'claude' | 'chatgpt';
   mood: boolean;
   sounds: boolean;
   soundStyle: SoundStyle;
@@ -254,6 +261,12 @@ export type Settings = {
   shortcut: Shortcut;
   updates: boolean;
   phonePictures: boolean;
+  /** The first-run setup is still to do. */
+  setup: boolean;
+  /** Where the tiles are, for the tabs the person arranged. */
+  tiles: Partial<Record<TabId, Box[]>>;
+  /** Their own themes. */
+  inks: Theme[];
 };
 export const getSettings = (): Promise<Settings> => invoke('settings');
 /** Kept, and told to both windows. Rejects with the reason when the shortcut is taken. */

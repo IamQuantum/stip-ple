@@ -77,6 +77,21 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - After a restart the Claude tab starts empty, although Claude still remembers. Claude Code keeps its own copy of every chat in `%USERPROFILE%\.claude\projects`.
 - Plain text only, and the last 100 messages.
 
+## ChatGPT
+
+- It runs the Codex installed on the PC and shares the limits of the ChatGPT account signed in there. Free accounts work too (tried on 2026-12-22), with limits OpenAI doesn't state. A paid API key is never used.
+- It needs a sign-in of its own from the ChatGPT tab, even if Codex is signed in elsewhere: it has its own settings folder, `%APPDATA%\stip-ple\codex`, where Codex also keeps the sign-in and the chats.
+- It can't search the web or look at pictures, because Codex does those without asking.
+- Commands are shown exactly as Codex runs them, so with PowerShell's full path in front.
+- The way it is talked to is called experimental by OpenAI (tried with Codex 0.179.0), so an update can break it. What stip·ple doesn't understand is refused.
+
+## Themes and tiles
+
+- While Mood is on, the accent of an own theme follows the song too; not while it is being made.
+- Each tile has a smallest size, so that it stays usable. Now playing, for one, is always at least half as wide as the Sheet.
+- Tiles move up as far as they can, so a gap can only stay below them. A layout taller than the screen scrolls.
+- The first-run setup shows only on a new install. **Set up again** in the settings brings it back.
+
 ## Weather and lyrics
 
 - Weather comes from Open-Meteo for the typed city, in Celsius. Only the typed name and the chosen city's coordinates are sent; Windows' location is not used. It is asked for when the Sheet opens, at most every 30 minutes. After a failure the last weather stays, with its time, until stip·ple restarts.

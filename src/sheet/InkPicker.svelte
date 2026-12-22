@@ -1,12 +1,15 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ink, inkSet } from '../lib/ipc';
-  import { DEFAULT_INK, inkName, INKS, type InkName } from '../lib/inks';
+  import { ink, inkSet, onInk } from '../lib/ipc';
+  import { DEFAULT_INK, inkName, inkTitle as title, OWN } from '../lib/inks';
   import { whileVisible } from '../lib/visible';
+  import InkRow from './InkRow.svelte';
 
-  const ALL = Object.entries(INKS) as [InkName, (typeof INKS)[InkName]][];
+  /** Opens the editor for an own theme, or '' for a new one. */
+  let { onedit }: { onedit: (name: string) => void } = $props();
 
-  let name = $state<InkName>(DEFAULT_INK);
+
+  let name = $state(DEFAULT_INK as string);
   let open = $state(false);
   let row: HTMLElement;
   let button: HTMLElement;
@@ -15,6 +18,11 @@
     (n) => (name = inkName(n)),
     () => {},
   );
+  $effect(() => {
+    // the editor changes it too
+    const off = onInk((n) => (name = inkName(n)));
+    return () => void off.then((f) => f());
+  });
   $effect(() => whileVisible(() => () => (open = false)));
 
   async function toggle() {
@@ -28,31 +36,56 @@
     open = false;
     button.focus();
   }
-  const pick = (n: InkName) => {
+  const edit = (n: string) => {
+    open = false;
+    onedit(n);
+  };
+  const pick = (n: string) => {
     name = n;
     inkSet(n);
   };
 </script>
 
-<button class="label" aria-expanded={open} bind:this={button} onclick={toggle} {onkeydown}>{name.toUpperCase()} INK</button>
+<button class="label" aria-expanded={open} bind:this={button} onclick={toggle} {onkeydown}>{title(name).toUpperCase()} INK</button>
 <!-- a second line of the Sheet's head, closed to no height -->
 <div class={['drawer', { open }]} inert={!open}>
+<div class="inner">
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="row" role="radiogroup" aria-label="Ink" bind:this={row} {onkeydown}>
-    {#each ALL as [id, c] (id)}
-      <label>
-        <input type="radio" name="ink" value={id} checked={id === name} aria-label={id[0].toUpperCase() + id.slice(1)} onchange={() => pick(id)} />
-        <span class="mini" aria-hidden="true" style:background={c.panel} style:border-color={c.border}>
-          <span style:background={c.card}><i style:background={c.text}></i><i style:background={c.text}></i><i style:background={c.off}></i></span>
-          <span style:background={c.card}><i style:background={c.accent}></i></span>
-        </span>
-        <span class="name" aria-hidden="true">{id.toUpperCase()}</span>
-      </label>
-    {/each}
+    <InkRow {name} group="ink" onpick={pick} />
   </div>
+  <div class="own">
+    <button onclick={() => edit('')}>New theme</button>
+    {#if name.startsWith(OWN)}<button onclick={() => edit(title(name))}>Change it</button>{/if}
+  </div>
+</div>
 </div>
 
 <style>
+  .inner {
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    gap: 12px;
+  }
+  .own {
+    padding-top: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+  .own button {
+    height: 32px;
+    font: 12px 'Inter', sans-serif;
+    color: var(--ink-text);
+    white-space: nowrap;
+  }
+  .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   button {
     height: 40px;
     padding: 0 14px;
@@ -79,67 +112,15 @@
     grid-template-rows: 1fr;
   }
   .row {
-    min-height: 0;
-    overflow: hidden;
+    flex: 1;
+    min-width: 0;
+    padding-bottom: 4px;
+    overflow: auto hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-off) transparent;
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(96px, 1fr);
     gap: 12px;
-  }
-  label {
-    position: relative;
-    padding: 16px 4px 2px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-  }
-  input {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
-  }
-  .mini {
-    box-sizing: border-box;
-    width: 100%;
-    height: 54px;
-    padding: 6px;
-    display: grid;
-    grid-template-columns: 1.6fr 1fr;
-    gap: 5px;
-    border: 1px solid;
-    border-radius: 16px;
-    transition: transform 200ms ease;
-  }
-  .mini span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    border-radius: 10px;
-  }
-  i {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-  }
-  label:hover .mini {
-    transform: translateY(-2px);
-  }
-  :checked + .mini {
-    outline: 2px solid var(--ink-text);
-    outline-offset: 2px;
-  }
-  :focus-visible + .mini {
-    outline: 2px solid var(--ink-accent);
-    outline-offset: 2px;
-  }
-  .name {
-    font: 10px 'Space Mono', monospace;
-    letter-spacing: 1px;
-    color: var(--ink-quiet);
-  }
-  :checked ~ .name {
-    color: var(--ink-text);
   }
 </style>

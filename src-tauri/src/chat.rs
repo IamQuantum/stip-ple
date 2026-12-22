@@ -1,4 +1,4 @@
-//! The conversation as the page shows it, built from the lines Claude Code writes.
+//! The conversation as the page shows it, and the lines Claude Code writes (Codex's: codex.rs).
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 /// How many messages the Claude tab keeps.
 const KEEP: usize = 100;
 pub const SIGN_IN: &str = "Sign in to Claude Code first";
-pub const LOST: &str = "Claude Code stopped. Send again to go on.";
+pub const LOST: &str = "It stopped. Send again to go on.";
 const PAID: &str = "Claude Code is using a paid API key, not your subscription.";
 
 #[derive(Clone, Serialize)]
@@ -52,10 +52,10 @@ pub enum Heard {
     Session(String),
     Asks,
     /// A line to send back.
-    Refuse(Value),
+    Reply(Value),
     Done,
-    /// The process must go: it would cost money.
-    Paid,
+    /// The process must go: it would cost money, or do things unseen.
+    Ended,
     /// The conversation to go on with no longer exists.
     Gone,
 }
@@ -106,6 +106,17 @@ fn describe(tool: &str, input: &Value) -> (String, String) {
     (title, detail.unwrap_or_else(whole))
 }
 
+impl Ask {
+    pub fn new(id: String, title: String, detail: String, input: Value) -> Self {
+        Ask {
+            id,
+            title,
+            detail,
+            input,
+        }
+    }
+}
+
 impl ChatState {
     pub const fn new() -> Self {
         ChatState {
@@ -143,7 +154,17 @@ impl ChatState {
         std::mem::replace(&mut self.stopping, true)
     }
 
-    fn end(&mut self, problem: Option<String>) {
+    /// A question can be shown now.
+    pub fn waits(&self) -> bool {
+        self.busy && !self.stopping
+    }
+
+    /// The next text starts a new paragraph.
+    pub fn paragraph(&mut self) {
+        self.fresh = true;
+    }
+
+    pub fn end(&mut self, problem: Option<String>) {
         self.busy = false;
         self.asks.clear();
         self.problem = if self.stopping { None } else { problem };
@@ -167,7 +188,7 @@ impl ChatState {
         Some(self.asks.remove(i).input)
     }
 
-    fn add_text(&mut self, more: &str) {
+    pub fn add_text(&mut self, more: &str) {
         match self.turns.last_mut() {
             Some(t) if !t.mine => {
                 if std::mem::take(&mut self.fresh) {
@@ -187,7 +208,7 @@ impl ChatState {
             "system" if v["subtype"] == "init" => {
                 if v["apiKeySource"].as_str().is_some_and(|k| k != "none") {
                     self.failed(PAID);
-                    return Heard::Paid;
+                    return Heard::Ended;
                 }
                 Heard::Session(text(v, "session_id").into())
             }
@@ -212,7 +233,7 @@ impl ChatState {
             "control_request" => {
                 let (id, r) = (text(v, "request_id"), &v["request"]);
                 if r["subtype"] != "can_use_tool" || self.stopping || !self.busy {
-                    return Heard::Refuse(json!({"type": "control_response", "response": {
+                    return Heard::Reply(json!({"type": "control_response", "response": {
                         "subtype": "error", "request_id": id, "error": "Not available here"
                     }}));
                 }
@@ -376,7 +397,7 @@ mod tests {
     fn unknown_requests_are_refused() {
         let mut c = asked();
         let v = json!({"type":"control_request","request_id":"r9","request":{"subtype":"hook_callback"}});
-        let Heard::Refuse(back) = c.line(&v) else {
+        let Heard::Reply(back) = c.line(&v) else {
             panic!("not refused")
         };
         assert_eq!(back["response"]["subtype"], "error");
@@ -386,7 +407,7 @@ mod tests {
         assert_eq!(c.answered("r0"), None);
         assert!(matches!(
             c.line(&wants("r1", "Bash", json!({"command":"a"}))),
-            Heard::Refuse(_)
+            Heard::Reply(_)
         ));
         assert!(c.asks.is_empty());
     }
@@ -409,7 +430,7 @@ mod tests {
             |k: &str| json!({"type":"system","subtype":"init","session_id":"s","apiKeySource":k});
         let mut c = asked();
         assert_eq!(c.line(&init("none")), Heard::Session("s".into()));
-        assert_eq!(c.line(&init("ANTHROPIC_API_KEY")), Heard::Paid);
+        assert_eq!(c.line(&init("ANTHROPIC_API_KEY")), Heard::Ended);
         assert_eq!(c.problem.as_deref(), Some(PAID));
         assert!(!c.busy);
     }

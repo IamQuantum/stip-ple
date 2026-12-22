@@ -1,8 +1,11 @@
 //! What the person chose on the settings page: one value, kept in one row and told to both windows.
 
 use crate::sound::Style;
-use crate::store;
+use crate::{claude, store};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, mpsc};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
@@ -23,6 +26,25 @@ pub enum Shortcut {
     AltSpace,
 }
 
+/// Who answers in the Claude tab.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Agent {
+    Chatgpt,
+    #[serde(other)]
+    Claude,
+}
+
+/// A tile's place and size in columns and rows.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Tile {
+    id: String,
+    x: u8,
+    y: u8,
+    w: u8,
+    h: u8,
+}
+
 /// The time and Home are always there, so they have no switch.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -34,6 +56,7 @@ pub struct Settings {
     pub tab_phone: bool,
     pub tab_notes: bool,
     pub tab_claude: bool,
+    pub agent: Agent,
     pub mood: bool,
     pub sounds: bool,
     pub sound_style: Style,
@@ -45,6 +68,12 @@ pub struct Settings {
     pub updates: bool,
     /// Pictures from the phone go on the clipboard.
     pub phone_pictures: bool,
+    /// The first-run setup is still to do.
+    pub setup: bool,
+    /// Where the tiles of each tab are; the page repairs it.
+    pub tiles: BTreeMap<String, Vec<Tile>>,
+    /// The person's own themes; the page checks what goes in.
+    pub inks: Vec<BTreeMap<String, String>>,
 }
 
 impl Default for Settings {
@@ -57,6 +86,7 @@ impl Default for Settings {
             tab_phone: true,
             tab_notes: true,
             tab_claude: true,
+            agent: Agent::Claude,
             mood: false,
             sounds: false,
             sound_style: Style::Soft,
@@ -66,6 +96,9 @@ impl Default for Settings {
             shortcut: Shortcut::AltSpace,
             updates: true,
             phone_pictures: true,
+            setup: false,
+            tiles: BTreeMap::new(),
+            inks: Vec::new(),
         }
     }
 }
@@ -123,10 +156,63 @@ pub async fn settings_set(app: AppHandle, settings: Settings) -> Result<(), Stri
     // one change at a time, or two quick ones could leave the wrong shortcut on
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap();
-    change_shortcut(&app, load().shortcut, settings.shortcut)?;
+    let old = load();
+    change_shortcut(&app, old.shortcut, settings.shortcut)?;
     store::set_setting(KEY, &serde_json::to_string(&settings).unwrap_or_default());
+    let agent = settings.agent;
     let _ = app.emit("settings", settings);
+    if agent != old.agent {
+        claude::other_agent(&app);
+    }
     Ok(())
+}
+
+/// A new file for the theme; one that is already there is never replaced.
+fn write_theme(folder: &Path, name: &str, text: &str) -> std::io::Result<PathBuf> {
+    let name: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .take(24)
+        .collect();
+    let mut n = 1;
+    loop {
+        let number = if n > 1 {
+            format!(" {n}")
+        } else {
+            String::new()
+        };
+        let path = folder.join(format!("stip-ple theme {name}{number}.json"));
+        match std::fs::File::create_new(&path) {
+            Ok(mut f) => return f.write_all(text.as_bytes()).map(|_| path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 100 => n += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Saves a theme in Downloads and shows it there.
+#[tauri::command]
+pub async fn theme_file(app: AppHandle, name: String, text: String) -> Result<(), String> {
+    let folder = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = write_theme(&folder, &name, &text).map_err(|_| "It couldn't be saved")?;
+    let _ = app.run_on_main_thread(move || {
+        crate::handoff::show(&path, true);
+    });
+    Ok(())
+}
+
+/// A new install starts with the setup; one that was used before doesn't.
+pub fn first_run() {
+    if ["autostart", KEY, "ink"]
+        .iter()
+        .all(|k| store::setting(k).is_empty())
+    {
+        let new = Settings {
+            setup: true,
+            ..Default::default()
+        };
+        store::set_setting(KEY, &serde_json::to_string(&new).unwrap_or_default());
+    }
 }
 
 /// Start with Windows: turned on once, at the first launch of a release build (a debug build would
@@ -187,6 +273,29 @@ mod tests {
         assert!(!s.pill_song && s.pill_phone && s.tab_claude);
         assert_eq!(s.shortcut, Shortcut::CtrlSpace);
         assert_eq!(read(&serde_json::to_string(&s).unwrap()), s);
+    }
+
+    #[test]
+    fn the_places_of_the_tiles_are_kept() {
+        let text = r#"{"mood":true,"tiles":{"home":[{"id":"clock","x":2,"y":4,"w":2,"h":4}]}}"#;
+        let s = read(text);
+        assert!(s.mood && s.tiles["home"][0].y == 4);
+        assert_eq!(read(&serde_json::to_string(&s).unwrap()), s);
+    }
+
+    #[test]
+    fn a_theme_file_stays_in_its_folder_and_replaces_nothing() {
+        let folder = std::env::temp_dir().join(format!("stip-ple-themes-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |name| write_theme(&folder, name, "{}").unwrap();
+        for (name, file) in [
+            ("Düsk", "stip-ple theme Düsk.json"),
+            ("Düsk", "stip-ple theme Düsk 2.json"),
+            (r"..\..\a:b", "stip-ple theme ------a-b.json"),
+        ] {
+            assert_eq!(write(name), folder.join(file));
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

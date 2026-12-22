@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { agentName } from '../lib/settings.svelte';
   import type { Pulse } from '../lib/pulse';
   import { dotRow, dotsForPercent } from '../lib/dots';
   import ChargeRing from './ChargeRing.svelte';
@@ -32,7 +33,7 @@
 {:else if pulse.kind === 'claude'}
 <span class="pulse">
   <span class="live"></span>
-  <span class="name">{pulse.what === 'asks' ? 'CLAUDE ASKS' : 'CLAUDE IS DONE'}</span>
+  <span class="name">{agentName().toUpperCase()} {pulse.what === 'asks' ? 'ASKS' : 'IS DONE'}</span>
 </span>
 {:else}
 <span class="pulse" aria-label={label}>

@@ -63,7 +63,7 @@ test('Home and the time can’t be turned off, a tab turned off disappears', asy
   await open();
   expect(screen.queryByRole('switch', { name: /Home|Time/ })).toBeNull();
   await flip('Notes');
-  await flip('Claude');
+  await flip('Assistant');
   expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Home', 'Phone']);
   expect(screen.queryByRole('textbox', { name: 'Ask Claude' })).toBeNull();
   expect(invoke).toHaveBeenCalledWith('chat_stop');
@@ -151,4 +151,26 @@ test('the sound can be changed once it is on, and each change is heard', async (
   const before = clicks();
   await flip('Mood');
   expect(clicks()).toBe(before);
+});
+
+test('ChatGPT can take the place of Claude', async () => {
+  await open();
+  await fireEvent.click(screen.getByRole('radio', { name: 'ChatGPT' }));
+  await settle();
+  expect(saved().at(-1)).toMatchObject({ agent: 'chatgpt' });
+  expect(screen.getByRole('tab', { name: 'ChatGPT' })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Ask ChatGPT' })).toBeInTheDocument();
+  await flip('Assistant');
+  expect(screen.queryByRole('radio', { name: 'ChatGPT' })).toBeNull();
+});
+
+test('the setup can be done again, and leaving it ends it', async () => {
+  await open();
+  await fireEvent.click(screen.getByRole('button', { name: 'Set up again' }));
+  await settle();
+  expect(screen.getByText('PICK YOUR INK')).toBeInTheDocument();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Home' }));
+  await settle();
+  expect(screen.getByTestId('clock-tile')).toBeInTheDocument();
+  expect(saved().at(-1)).toMatchObject({ setup: false });
 });

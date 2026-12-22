@@ -34,6 +34,9 @@
     gap: 8px;
   }
   .grid {
+    flex: 1;
+    grid-auto-rows: minmax(20px, 1fr);
+    align-items: center;
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     row-gap: 2px;

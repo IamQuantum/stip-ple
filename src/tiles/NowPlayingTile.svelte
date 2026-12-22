@@ -164,7 +164,6 @@
 
 <style>
   .tile {
-    grid-column: span 2;
     padding: 20px;
     display: flex;
     gap: 18px;

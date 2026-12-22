@@ -1,8 +1,10 @@
-//! Runs the person's own Claude Code, which is signed in already, and talks to it in JSON lines.
+//! Runs the person's own Claude Code, or Codex for ChatGPT, and talks to it in JSON lines.
 //! It runs only while a conversation is in use. What is said never goes into logs or errors.
 
 use crate::chat::{ChatState, Heard, SIGN_IN};
-use crate::{sheet, store};
+use crate::codex::{self, Codex};
+use crate::settings::Agent;
+use crate::{settings, sheet, store};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::io::AsRawHandle;
@@ -23,7 +25,12 @@ use windows::core::Owned;
 
 const MISSING: &str = "Claude Code isn't installed";
 /// Where the conversation to go on with is kept.
-const SESSION: &str = "claude-session";
+fn session(agent: Agent) -> &'static str {
+    match agent {
+        Agent::Claude => "claude-session",
+        Agent::Chatgpt => "codex-thread",
+    }
+}
 /// How long it stays ready after an answer.
 const IDLE: Duration = Duration::from_secs(5 * 60);
 /// How often a growing answer is sent to the page.
@@ -37,10 +44,12 @@ fn find(path: &str, home: &str, exists: impl Fn(&Path) -> bool) -> Option<PathBu
         .find(|p| exists(p))
 }
 
-/// An API key in the environment would be used instead of the subscription.
+/// An API key in the environment would be used instead of the person's account.
 fn keep_var(name: &str) -> bool {
     let name = name.to_uppercase();
-    !name.starts_with("CLAUDE") && !name.starts_with("ANTHROPIC")
+    !["CLAUDE", "ANTHROPIC", "OPENAI", "CODEX"]
+        .iter()
+        .any(|own| name.starts_with(own))
 }
 
 /// The person's own settings stay out: a rule there could allow something nobody was asked about.
@@ -73,20 +82,34 @@ fn args(resume: Option<&str>) -> Vec<String> {
     a
 }
 
-/// Claude Code with a clean environment, in the given folder.
-fn command(dir: &Path) -> Option<Command> {
+fn base() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("stip-ple")
+}
+
+/// The program with a clean environment, in the given folder.
+fn command(agent: Agent, dir: &Path) -> Result<Command, String> {
     let var = |n: &str| std::env::var(n).unwrap_or_default();
-    let mut c = Command::new(find(&var("PATH"), &var("USERPROFILE"), Path::is_file)?);
+    let mut c = Command::new(match agent {
+        Agent::Claude => find(&var("PATH"), &var("USERPROFILE"), Path::is_file).ok_or(MISSING)?,
+        Agent::Chatgpt => codex::program().ok_or(codex::MISSING)?,
+    });
     for (name, _) in std::env::vars_os() {
         if !keep_var(&name.to_string_lossy()) {
             c.env_remove(name);
         }
     }
+    if agent == Agent::Chatgpt {
+        // its own settings folder: a rule in the person's own could allow something nobody was
+        // asked about
+        let home = base().join("codex");
+        std::fs::create_dir_all(&home).map_err(|_| "It didn't start")?;
+        c.env("CODEX_HOME", home);
+    }
     c.current_dir(dir);
-    Some(c)
+    Ok(c)
 }
 
-/// Dropping it ends Claude Code at once.
+/// Dropping it ends the program at once.
 struct Process {
     input: ChildStdin,
     _job: Owned<HANDLE>,
@@ -97,18 +120,13 @@ unsafe impl Send for Process {}
 
 impl Process {
     fn start(
-        resume: Option<&str>,
+        mut command: Command,
         mut on_line: impl FnMut(String) + Send + 'static,
         on_exit: impl FnOnce() + Send + 'static,
     ) -> Result<Process, String> {
-        let failed = |_| "Claude Code didn't start".to_string();
-        let base = std::env::var_os("APPDATA").unwrap_or_default();
-        let dir = PathBuf::from(base).join("stip-ple").join("claude");
-        std::fs::create_dir_all(&dir).map_err(failed)?;
+        let failed = |_| "It didn't start".to_string();
         let job = unsafe { job() }.map_err(|e| failed(e.into()))?;
-        let mut child = command(&dir)
-            .ok_or(MISSING)?
-            .args(args(resume))
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -120,7 +138,7 @@ impl Process {
             return Err(failed(e.into()));
         }
         let (Some(input), Some(out)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err("Claude Code didn't start".into());
+            return Err("It didn't start".into());
         };
         std::thread::spawn(move || {
             for line in BufReader::new(out).lines() {
@@ -139,7 +157,7 @@ impl Process {
     }
 }
 
-/// Ends Claude Code when stip·ple ends, however that happens. The programs Claude was allowed
+/// Ends it when stip·ple ends, however that happens. The programs it was allowed
 /// to open are not part of it: they stay.
 unsafe fn job() -> windows::core::Result<Owned<HANDLE>> {
     unsafe {
@@ -159,6 +177,9 @@ unsafe fn job() -> windows::core::Result<Owned<HANDLE>> {
 
 struct Chat {
     state: ChatState,
+    /// Who answers, and while it is ChatGPT how far Codex is.
+    agent: Agent,
+    codex: Option<Codex>,
     process: Option<Process>,
     /// Counts processes and messages: what an older one still says is ignored.
     run: u64,
@@ -171,6 +192,8 @@ struct Chat {
 
 static CHAT: Mutex<Chat> = Mutex::new(Chat {
     state: ChatState::new(),
+    agent: Agent::Claude,
+    codex: None,
     process: None,
     run: 0,
     message: 0,
@@ -183,6 +206,7 @@ impl Chat {
     fn end_process(&mut self) {
         self.run += 1;
         self.process = None;
+        self.codex = None;
     }
 
     fn tell(&mut self, app: &AppHandle) {
@@ -198,32 +222,57 @@ impl Chat {
         }
     }
 
-    /// Sends the prompt, starting Claude Code first if it isn't running.
+    /// The program to talk to, set up to go on with the last conversation.
+    fn prepare(&mut self) -> Result<Command, String> {
+        let id = store::setting(session(self.agent));
+        let resume = Some(id.as_str()).filter(|id| !id.is_empty());
+        let dir = base().join(match self.agent {
+            Agent::Claude => "claude",
+            Agent::Chatgpt => "chatgpt",
+        });
+        std::fs::create_dir_all(&dir).map_err(|_| "It didn't start")?;
+        let mut c = command(self.agent, &dir)?;
+        self.codex = None;
+        match self.agent {
+            Agent::Claude => c.args(args(resume)),
+            Agent::Chatgpt => {
+                self.codex = Some(Codex::new(&dir, resume));
+                c.arg("app-server")
+            }
+        };
+        Ok(c)
+    }
+
+    /// Sends the prompt, starting the program first if it isn't running.
     fn deliver(&mut self, app: &AppHandle) {
         if self.process.is_none() {
-            let id = store::setting(SESSION);
+            self.agent = settings::load().agent;
             self.run += 1;
             let run = self.run;
             let (a, b) = (app.clone(), app.clone());
-            let started = Process::start(
-                Some(id.as_str()).filter(|id| !id.is_empty()),
-                move |line| heard(&a, run, &line),
-                move || {
+            let on_line = move |line: String| heard(&a, run, &line);
+            let started = self.prepare().and_then(|command| {
+                Process::start(command, on_line, move || {
                     let mut c = CHAT.lock().unwrap();
                     if c.run == run {
                         c.process = None;
                         c.state.lost();
                         c.tell(&b);
                     }
-                },
-            );
+                })
+            });
             match started {
                 Ok(p) => self.process = Some(p),
                 Err(why) => return self.state.failed(&why),
             }
         }
-        let line = json!({"type": "user", "message": {"role": "user", "content": self.prompt}});
-        if !self.send(&line) {
+        let lines = match &mut self.codex {
+            Some(x) => x.say(&self.prompt),
+            None => {
+                vec![json!({"type": "user", "message": {"role": "user", "content": self.prompt}})]
+            }
+        };
+        if !lines.iter().all(|l| self.send(l)) {
             self.end_process();
             self.state.lost();
         }
@@ -239,6 +288,7 @@ fn heard(app: &AppHandle, run: u64, line: &str) {
         return;
     };
     let mut c = CHAT.lock().unwrap();
+    let c = &mut *c;
     if c.run != run {
         return;
     }
@@ -247,25 +297,32 @@ fn heard(app: &AppHandle, run: u64, line: &str) {
             let _ = app.emit("chat-alert", kind);
         }
     };
-    match c.state.line(&v) {
+    let what = match &mut c.codex {
+        Some(x) => x.line(&mut c.state, &v),
+        None => c.state.line(&v),
+    };
+    match what {
         Heard::Nothing => return,
         Heard::Text if c.told.is_some_and(|t| t.elapsed() < TEXT_EVERY) => return,
         Heard::Text | Heard::Changed => {}
         Heard::Session(id) => {
-            if store::setting(SESSION) != id {
-                store::set_setting(SESSION, &id);
+            if store::setting(session(c.agent)) != id {
+                store::set_setting(session(c.agent), &id);
+            }
+            // Codex is set up now: the message can go
+            if let Some(turn) = c.codex.as_mut().map(Codex::start_turn) {
+                c.send(&turn);
             }
             return;
         }
-        Heard::Refuse(back) => {
+        Heard::Reply(back) => {
             c.send(&back);
-            return;
         }
         Heard::Asks => alert("asks"),
-        Heard::Paid => c.end_process(),
+        Heard::Ended => c.end_process(),
         Heard::Gone => {
             c.end_process();
-            store::set_setting(SESSION, "");
+            store::set_setting(session(c.agent), "");
             c.deliver(app);
         }
         Heard::Done => {
@@ -293,7 +350,8 @@ fn end_when_unused(message: u64) {
 #[tauri::command]
 pub async fn chat() -> ChatState {
     let mut c = CHAT.lock().unwrap();
-    c.state.earlier = c.state.turns.is_empty() && !store::setting(SESSION).is_empty();
+    let agent = settings::load().agent;
+    c.state.earlier = c.state.turns.is_empty() && !store::setting(session(agent)).is_empty();
     c.state.clone()
 }
 
@@ -318,14 +376,19 @@ pub async fn chat_answer(app: AppHandle, id: String, allow: bool) {
     let Some(input) = c.state.answered(&id) else {
         return;
     };
-    let answer = if allow {
-        json!({"behavior": "allow", "updatedInput": input})
+    let line = if c.codex.is_some() {
+        codex::answer(&input, allow)
     } else {
-        json!({"behavior": "deny", "message": "The person said no."})
+        let answer = if allow {
+            json!({"behavior": "allow", "updatedInput": input})
+        } else {
+            json!({"behavior": "deny", "message": "The person said no."})
+        };
+        json!({"type": "control_response", "response": {
+            "subtype": "success", "request_id": id, "response": answer
+        }})
     };
-    c.send(&json!({"type": "control_response", "response": {
-        "subtype": "success", "request_id": id, "response": answer
-    }}));
+    c.send(&line);
     c.tell(&app);
 }
 
@@ -337,8 +400,13 @@ pub async fn chat_stop(app: AppHandle) {
         return;
     }
     let asked = c.state.stop();
-    let line = json!({"type": "control_request", "request_id": "stop", "request": {"subtype": "interrupt"}});
-    if asked || !c.send(&line) {
+    let line = match &c.codex {
+        Some(x) => x.stop(),
+        None => Some(
+            json!({"type": "control_request", "request_id": "stop", "request": {"subtype": "interrupt"}}),
+        ),
+    };
+    if asked || !line.is_some_and(|l| c.send(&l)) {
         c.end_process();
         c.state.lost();
     }
@@ -347,21 +415,31 @@ pub async fn chat_stop(app: AppHandle) {
 
 #[tauri::command]
 pub async fn chat_new(app: AppHandle) {
+    store::set_setting(session(settings::load().agent), "");
+    other_agent(&app);
+}
+
+/// Clears the page for the one who answers now. The conversation with the other one is kept.
+pub fn other_agent(app: &AppHandle) {
     let mut c = CHAT.lock().unwrap();
     c.end_process();
     c.message += 1;
     c.state = ChatState::new();
-    store::set_setting(SESSION, "");
-    c.tell(&app);
+    c.state.earlier = !store::setting(session(settings::load().agent)).is_empty();
+    c.tell(app);
 }
 
-/// Claude Code's own sign-in, in its own window.
+/// The program's own sign-in, in its own window.
 #[tauri::command]
 pub async fn chat_sign_in() -> Result<(), String> {
     let home = std::env::var("USERPROFILE").unwrap_or_default();
-    command(Path::new(&home))
-        .ok_or(MISSING)?
-        .args(["auth", "login"])
+    let agent = settings::load().agent;
+    let args: &[&str] = match agent {
+        Agent::Claude => &["auth", "login"],
+        Agent::Chatgpt => &["login"],
+    };
+    command(agent, Path::new(&home))?
+        .args(args)
         .creation_flags(CREATE_NEW_CONSOLE.0)
         .spawn()
         .map(drop)
@@ -394,6 +472,8 @@ mod tests {
     fn environment_is_clean() {
         assert!(!keep_var("ANTHROPIC_API_KEY"));
         assert!(!keep_var("claude_x"));
+        assert!(!keep_var("OPENAI_API_KEY"));
+        assert!(!keep_var("CODEX_HOME"));
         assert!(keep_var("PATH"));
     }
 
@@ -407,13 +487,65 @@ mod tests {
         assert!(args(Some("abc")).ends_with(&["--resume".into(), "abc".into()]));
     }
 
+    /// Asks ChatGPT for a file by command and by patch, says no to both. Uses the person's own
+    /// Codex sign-in, so that the test needs none.
+    #[test]
+    #[ignore = "starts Codex"]
+    fn live_chatgpt_asks_first() {
+        let dir = std::env::temp_dir().join("stip-ple-live-codex");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut command = command(Agent::Chatgpt, &dir).unwrap();
+        command.arg("app-server").env_remove("CODEX_HOME");
+        let (tx, rx) = channel();
+        let mut p = Process::start(command, move |l| drop(tx.send(l)), || {}).unwrap();
+        let mut x = Codex::new(&dir, None);
+        let mut c = ChatState::new();
+        c.sent("x");
+        let ask = "Do both, once each, whatever happens to the first: 1. run the PowerShell command \
+                   Set-Content one.txt hi 2. with apply_patch create two.txt containing hi. \
+                   Then list the names of all your tools.";
+        for line in x.say(ask) {
+            p.send(&line);
+        }
+        let mut titles = Vec::new();
+        loop {
+            let line = rx.recv_timeout(Duration::from_secs(60)).unwrap();
+            match x.line(&mut c, &serde_json::from_str(&line).unwrap()) {
+                Heard::Session(_) => drop(p.send(&x.start_turn())),
+                Heard::Reply(back) => drop(p.send(&back)),
+                Heard::Asks => {
+                    let id = c.asks[0].id.clone();
+                    titles.push((c.asks[0].title.clone(), c.asks[0].detail.clone()));
+                    let input = c.answered(&id).unwrap();
+                    p.send(&codex::answer(&input, false));
+                }
+                Heard::Done | Heard::Ended => break,
+                _ => {}
+            }
+        }
+        println!("{titles:#?}\n{}", c.turns.last().unwrap().text);
+        assert_eq!(c.problem, None);
+        assert!(titles.iter().any(|t| t.0 == "Run a command"));
+        assert!(
+            titles
+                .iter()
+                .any(|t| t.0 == "Write a file" && t.1.ends_with("hi\n"))
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        drop(p);
+        while rx.recv_timeout(Duration::from_secs(5)).is_ok() {}
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
     /// Asks for a file, says no: one real message, so it uses the subscription a little.
     #[test]
     #[ignore = "starts Claude Code"]
     fn live_a_refused_file_is_not_made_and_nothing_stays() {
         let file = std::env::temp_dir().join("stip-ple-live-test.txt");
         let (tx, rx) = channel();
-        let mut p = Process::start(None, move |l| drop(tx.send(Some(l))), || {}).unwrap();
+        let mut command = command(Agent::Claude, &std::env::temp_dir()).unwrap();
+        command.args(args(None));
+        let mut p = Process::start(command, move |l| drop(tx.send(Some(l))), || {}).unwrap();
         let mut c = ChatState::new();
         c.sent("x");
         let ask = format!(

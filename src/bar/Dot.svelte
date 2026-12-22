@@ -2,7 +2,7 @@
   import { everyMinute, formatTime } from '../lib/clock';
   import { getPower, nowPlaying, onBrightness, onCharging, onChatAlert, onChatWaiting, onNowPlaying, onPhone, onPhoneAlert, onPhoneTold, onPower, onVolume, onWeatherPlace, phone, toggleSheet, weather, type NowPlaying } from '../lib/ipc';
   import { createPulse, type Pulse } from '../lib/pulse';
-  import { click, prefs } from '../lib/settings.svelte';
+  import { agentName, click, prefs } from '../lib/settings.svelte';
   import PulseView from './Pulse.svelte';
 
   // side padding inside the capsule, wider while hovered
@@ -134,7 +134,7 @@
         <span class="title">{singing.title}</span>
       {/if}
       {#if waiting}
-        <span class="unread" role="img" aria-label="Claude is asking"><span></span></span>
+        <span class="unread" role="img" aria-label={`${agentName()} is asking`}><span></span></span>
       {/if}
       {#if fresh.length}
         <span class="unread" role="img" aria-label={`${fresh.length} app${fresh.length > 1 ? 's' : ''} with unread notifications`}>

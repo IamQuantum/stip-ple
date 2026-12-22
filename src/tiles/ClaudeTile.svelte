@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { chatAnswer, chatNew, chatSignIn, chatStop, SIGN_IN, type ChatState } from '../lib/ipc';
+  import { chatAnswer, chatNew, chatSignIn, chatStop, needsSignIn, type ChatState } from '../lib/ipc';
+  import { agentName } from '../lib/settings.svelte';
 
   let { talk }: { talk: ChatState | null } = $props();
 
@@ -35,9 +36,9 @@
   const onscroll = () => (atEnd = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 40);
 </script>
 
-<section class="tile claude" aria-label="Claude">
+<section class="tile claude" aria-label={agentName()}>
   <div class="head">
-    <span class="label">CLAUDE</span>
+    <span class="label">{agentName().toUpperCase()}</span>
     {#if talk?.turns.length || talk?.earlier}<button class="new" onclick={chatNew}>NEW CHAT</button>{/if}
   </div>
 
@@ -53,14 +54,14 @@
       {/if}
     {:else}
       <p class="quiet">
-        {talk?.earlier ? 'Your next message goes on with your last chat.' : 'Ask below. Claude asks you before it changes anything.'}
+        {talk?.earlier ? 'Your next message goes on with your last chat.' : `Ask below. ${agentName()} asks you before it changes anything.`}
       </p>
     {/each}
     {#if talk?.busy && !ask}<p class="quiet">Thinking…</p>{/if}
   </div>
 
   {#if ask}
-    <div class="ask" role="group" aria-label="Claude asks">
+    <div class="ask" role="group" aria-label={`${agentName()} asks`}>
       <span class="label" role="status">{ask.title.toUpperCase()}{lines > 1 ? ` · ${lines} LINES` : ''}</span>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <pre tabindex="0" aria-label="What it would do">{detail}</pre>
@@ -75,16 +76,14 @@
   {:else if talk?.problem}
     <div class="row">
       <p class="problem told" role="alert">{talk.problem}</p>
-      {#if talk.problem === SIGN_IN}<button onclick={chatSignIn}>Sign in</button>{/if}
+      {#if needsSignIn(talk.problem)}<button onclick={() => chatSignIn().catch(() => {})}>Sign in</button>{/if}
     </div>
   {/if}
 </section>
 
 <style>
   .claude {
-    grid-column: 1 / -1;
     box-sizing: border-box;
-    height: 440px;
     padding: 20px 24px;
     display: flex;
     flex-direction: column;
@@ -102,6 +101,7 @@
   }
   .log {
     flex: 1;
+    contain: size;
     min-height: 60px;
     display: flex;
     flex-direction: column;

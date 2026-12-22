@@ -31,7 +31,8 @@
 
 <style>
   .clock {
-    grid-column: span 2;
+    /* the digits follow the size of the tile */
+    container-type: size;
     padding: 22px 26px;
     display: flex;
     flex-direction: column;
@@ -39,17 +40,18 @@
   }
   .time {
     font-weight: 900;
-    font-size: 104px;
+    font-size: min(23.3cqi, calc((100cqb - 42px) / 0.9));
     line-height: 0.9;
   }
   .secs {
     display: flex;
-    gap: 4px;
+    gap: min(4px, 1cqi);
+    max-width: 296px;
     margin-top: 8px;
   }
   .d {
-    width: 6px;
-    height: 6px;
+    flex: 0 1 6px;
+    aspect-ratio: 1;
     border-radius: 50%;
     background: var(--ink-off);
   }
