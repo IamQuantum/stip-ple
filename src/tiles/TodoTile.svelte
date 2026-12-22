@@ -25,7 +25,7 @@
 
 <section class="tile todo" aria-label="To-do">
   <span class="label">TO-DO{left ? ` · ${left} LEFT` : ''}</span>
-  <p class="error" role="status">{error}</p>
+  <p class="error told" role="status">{error}</p>
   <ul>
     {#each list as t (t.id)}
       <li class={{ done: t.done }}>
@@ -53,7 +53,7 @@
   .error {
     margin: 0;
     font-size: 13px;
-    color: var(--ink-accent);
+    color: var(--ink-text);
   }
   .error:empty {
     display: none;

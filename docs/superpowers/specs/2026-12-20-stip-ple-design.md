@@ -92,7 +92,7 @@ stip·ple uses one set of names for its parts in the app, the README and the cod
 | Night (default) | #000000 | #F2F2F2 | #FF3B30 bright red | Black, white, one glowing red dot |
 | Paper | #F5F5F0 | #111111 | #F01E14 signal red | The light version of Night |
 | Lime | #0B0B0B | #F2F2F2 | #C6FF3D neon lime | Black with a loud green |
-| Ember | #FFF4EC | #1A1A1A | #FF4D00 vivid orange | Warm cream and orange |
+| Ember | #FFE9DB | #24120A | #D93600 glowing red-orange | Warm peach and hot coals |
 | Cobalt | #0E1A3A | #EAF0FF | #5CF2FF electric cyan | Deep blue night |
 | Bloom | #1A0F14 | #FBE9F0 | #FF3D9A hot pink | Pink on dark plum |
 | Sage | #EEF1EA | #16201A | #12C45A vivid green | Soft green and paper |
@@ -173,7 +173,7 @@ The core’s modules each own one job and sleep when idle. Lines down show which
 - Phone features go through KDE Connect; the bar never talks to the phone itself.
 - Claude runs as the Claude Code command-line tool, signed in with Aditya’s subscription. The bar shows its replies and asks Aditya before risky actions.
 - Everything Aditya types into the bar (notes, to-dos, settings) stays in one local file, `%APPDATA%\stip-ple\stip-ple.db`. The clipboard card reads Windows’ own clipboard history, so no second copy of copied text is kept.
-- Internet calls, besides Claude: YouTube Music (search, covers and audio), GitHub (downloading and updating yt-dlp), Google’s YouTube Data API (only after signing in), and later weather from Open-Meteo and lyrics from LRCLIB.
+- Internet calls, besides Claude: YouTube Music (search, covers and audio), GitHub (downloading and updating yt-dlp), Google’s YouTube Data API (only after signing in), weather from Open-Meteo (once a city is chosen) and lyrics from LRCLIB (only while turned on).
 
 ## Left to the builder and still open
 

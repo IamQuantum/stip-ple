@@ -102,7 +102,7 @@ mod store {
     }
 }
 
-fn encode(text: &str) -> String {
+pub(crate) fn encode(text: &str) -> String {
     Uri::EscapeComponent(&HSTRING::from(text))
         .map(|t| t.to_string())
         .unwrap_or_default()

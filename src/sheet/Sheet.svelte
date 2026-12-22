@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, toggleSeek, type ChatState, type Listed, type TabId } from '../lib/ipc';
-  import { DEFAULT_INK } from '../lib/inks';
+  import InkPicker from './InkPicker.svelte';
   import { whileVisible } from '../lib/visible';
   import ClaudeTile from '../tiles/ClaudeTile.svelte';
   import ClipboardTile from '../tiles/ClipboardTile.svelte';
@@ -10,10 +10,10 @@
   import NoteTile from '../tiles/NoteTile.svelte';
   import NowPlayingTile from '../tiles/NowPlayingTile.svelte';
   import PhoneTab from '../tiles/PhoneTab.svelte';
-  import PlaceholderTile from '../tiles/PlaceholderTile.svelte';
   import SystemTile from '../tiles/SystemTile.svelte';
   import TodoTile from '../tiles/TodoTile.svelte';
   import TogglesTile from '../tiles/TogglesTile.svelte';
+  import WeatherTile from '../tiles/WeatherTile.svelte';
 
   const TABS: [TabId, string][] = [
     ['home', 'Home'],
@@ -89,7 +89,7 @@
           </button>
         {/each}
       </div>
-      <span class="label">{DEFAULT_INK.toUpperCase()} INK</span>
+      <InkPicker />
     </div>
 
     <div class="grid" role="tabpanel">
@@ -97,7 +97,7 @@
         <Music onback={() => (music = false)} />
       {:else if tab === 'home'}
         <ClockTile />
-        <PlaceholderTile title="Weather" />
+        <WeatherTile />
         <CalendarTile />
         <NowPlayingTile onopen={() => ([music, list] = [true, null])} />
         <SystemTile />
@@ -137,6 +137,7 @@
   }
   .head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
   }

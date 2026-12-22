@@ -74,7 +74,7 @@
     <div class="row"><button class="stop" onclick={chatStop}>Stop</button></div>
   {:else if talk?.problem}
     <div class="row">
-      <p class="problem" role="alert">{talk.problem}</p>
+      <p class="problem told" role="alert">{talk.problem}</p>
       {#if talk.problem === SIGN_IN}<button onclick={chatSignIn}>Sign in</button>{/if}
     </div>
   {/if}
@@ -149,7 +149,7 @@
   }
   .problem {
     flex: 1;
-    color: var(--ink-accent);
+    color: var(--ink-text);
   }
   .ask {
     padding: 14px 16px;

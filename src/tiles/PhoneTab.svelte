@@ -91,7 +91,7 @@
     {#each ACTIONS as [name, act]}
       <button disabled={now.link !== 'on' || busy !== ''} onclick={() => run(name, act)}>{name}</button>
     {/each}
-    <p role="status">{message}</p>
+    <p class="told" role="status">{message}</p>
   </section>
 {/if}
 
@@ -195,6 +195,6 @@
   p {
     margin: 0;
     font-size: 12px;
-    color: var(--ink-accent);
+    color: var(--ink-text);
   }
 </style>

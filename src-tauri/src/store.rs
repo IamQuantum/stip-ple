@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use tauri::{AppHandle, Emitter};
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
 pub struct Todo {
@@ -79,13 +80,25 @@ fn write(c: &Connection, key: &str, text: &str) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The conversation Claude goes on with; empty for none. Only a convenience: failing is not told.
-pub fn session() -> String {
-    with(|c| read(c, "claude-session")).unwrap_or_default()
+/// A choice made in the bar; empty for none. Only a convenience: failing is not told.
+pub fn setting(key: &str) -> String {
+    with(|c| read(c, key)).unwrap_or_default()
 }
 
-pub fn set_session(id: &str) {
-    let _ = with(|c| write(c, "claude-session", id));
+pub fn set_setting(key: &str, value: &str) {
+    let _ = with(|c| write(c, key, value));
+}
+
+/// The chosen theme; the pages know which ones there are.
+#[tauri::command]
+pub async fn ink() -> String {
+    setting("ink")
+}
+
+#[tauri::command]
+pub async fn ink_set(app: AppHandle, name: String) {
+    set_setting("ink", &name);
+    let _ = app.emit("ink", name);
 }
 
 /// Runs `work` on the file. The page only learns that it failed: the text stays out of errors.
@@ -189,6 +202,18 @@ mod tests {
             .query_row("SELECT count(*) FROM kv", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 2);
+        drop(c);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn settings_are_kept_apart() {
+        let p = temp("settings");
+        let c = open(&p).unwrap();
+        write(&c, "ink", "sage").unwrap();
+        write(&c, "claude-session", "abc").unwrap();
+        assert_eq!(read(&c, "ink").unwrap(), "sage");
+        assert_eq!(read(&c, "note").unwrap(), "");
         drop(c);
         let _ = std::fs::remove_file(&p);
     }
