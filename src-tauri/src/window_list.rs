@@ -54,7 +54,7 @@ pub fn merge_order(prev: &[isize], now: &[isize]) -> Vec<isize> {
 static LAST: Mutex<Vec<WinDot>> = Mutex::new(Vec::new());
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
-fn info(h: HWND) -> WinInfo {
+pub fn info(h: HWND) -> WinInfo {
     unsafe {
         let mut cloaked = 0u32;
         let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
@@ -143,6 +143,9 @@ unsafe extern "system" fn on_event(
     }
     if event == EVENT_SYSTEM_FOREGROUND {
         note_front(h);
+        if let Some(app) = APP.get() {
+            crate::sheet::front_changed(app, h);
+        }
     }
     let (dots, changed) = refresh();
     if let (true, Some(app)) = (changed, APP.get()) {
@@ -179,12 +182,14 @@ pub fn focus_window(id: isize) {
 /// The last window in front that was not one of ours.
 static LAST_APP: AtomicIsize = AtomicIsize::new(0);
 
-pub fn is_ours(h: HWND) -> bool {
+pub fn pid_of(h: HWND) -> u32 {
     let mut pid = 0;
-    unsafe {
-        GetWindowThreadProcessId(h, Some(&mut pid));
-        pid == GetCurrentProcessId()
-    }
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    pid
+}
+
+pub fn is_ours(h: HWND) -> bool {
+    pid_of(h) == unsafe { GetCurrentProcessId() }
 }
 
 fn note_front(h: HWND) {

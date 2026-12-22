@@ -2,6 +2,8 @@
   import { everyMinute, formatDate } from '../lib/clock';
   import { getNetwork, getPower, onNetwork, onPower, onTrayOpen, toggleTray, toggleWifi, type NetKind, type Power } from '../lib/ipc';
 
+  import { prefs } from '../lib/settings.svelte';
+
   let net = $state<NetKind>('none');
   let power = $state<Power | null>(null);
   let date = $state(formatDate(new Date()));
@@ -35,7 +37,7 @@
       {/if}
     </svg>
   </button>
-  {#if power?.battery != null}
+  {#if power?.battery != null && !prefs.pillBattery}
     <span><span class="label">BAT</span> {Math.round(power.battery)}%</span>
   {/if}
   <span>{date}</span>

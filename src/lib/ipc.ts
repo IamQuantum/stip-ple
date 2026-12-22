@@ -216,3 +216,35 @@ export type Lyrics = [number, string][];
 export const lyrics = (title: string, artist: string, duration: number): Promise<Lyrics> => invoke('lyrics', { title, artist, duration });
 export const lyricsOn = (): Promise<boolean> => invoke('lyrics_on');
 export const lyricsSet = (on: boolean): Promise<void> => invoke('lyrics_set', { on });
+/** Another city was chosen. */
+export const onWeatherPlace = (cb: () => void) => listen('weather-place', cb);
+
+export type Shortcut = 'alt-space' | 'ctrl-space' | 'off';
+export type SoundStyle = 'soft' | 'tick' | 'pop';
+export type Settings = {
+  pillSong: boolean;
+  pillPhone: boolean;
+  pillWeather: boolean;
+  pillBattery: boolean;
+  tabPhone: boolean;
+  tabNotes: boolean;
+  tabClaude: boolean;
+  mood: boolean;
+  sounds: boolean;
+  soundStyle: SoundStyle;
+  /** 0 to 100 */
+  soundVolume: number;
+  soundPulses: boolean;
+  soundToggles: boolean;
+  shortcut: Shortcut;
+};
+export const getSettings = (): Promise<Settings> => invoke('settings');
+/** Kept, and told to both windows. Rejects with the reason when the shortcut is taken. */
+export const setSettings = (settings: Settings): Promise<void> => invoke('settings_set', { settings });
+export const onSettings = (cb: (s: Settings) => void) => listen<Settings>('settings', (e) => cb(e.payload));
+export const getAutostart = (): Promise<boolean> => invoke('autostart');
+/** Resolves with how it is now. */
+export const setAutostart = (on: boolean): Promise<boolean> => invoke('autostart_set', { on });
+/** Ends stip·ple; the Windows taskbar comes back. */
+export const quit = (): Promise<void> => invoke('quit');
+export const playClick = (): Promise<void> => invoke('click');

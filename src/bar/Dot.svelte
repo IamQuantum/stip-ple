@@ -1,7 +1,8 @@
 <script lang="ts">
   import { everyMinute, formatTime } from '../lib/clock';
-  import { nowPlaying, onBrightness, onCharging, onChatAlert, onChatWaiting, onNowPlaying, onPhone, onPhoneAlert, onVolume, phone, toggleSheet, type NowPlaying } from '../lib/ipc';
+  import { getPower, nowPlaying, onBrightness, onCharging, onChatAlert, onChatWaiting, onNowPlaying, onPhone, onPhoneAlert, onPower, onVolume, onWeatherPlace, phone, toggleSheet, weather, type NowPlaying } from '../lib/ipc';
   import { createPulse, type Pulse } from '../lib/pulse';
+  import { click, prefs } from '../lib/settings.svelte';
   import PulseView from './Pulse.svelte';
 
   // side padding inside the capsule, wider while hovered
@@ -14,6 +15,8 @@
   // the last Pulse stays drawn while it fades out
   let last = $state<Pulse | null>(null);
   const pulses = createPulse((p) => {
+    // once for each Pulse, not for every step of the volume
+    if (p && p.kind !== pulse?.kind) click('soundPulses');
     pulse = p;
     if (p) last = p;
   });
@@ -33,6 +36,44 @@
   let unread = $state<string[]>([]);
   // Claude waits for an answer
   let waiting = $state(false);
+
+  let battery = $state<number | null>(null);
+  $effect(() => {
+    if (!prefs.pillBattery) return;
+    getPower().then((p) => (battery = p.battery));
+    const off = onPower((p) => (battery = p.battery));
+    return () => void off.then((f) => f());
+  });
+
+  // the one thing asked for on a clock, and only while it shows
+  const AGAIN = 31 * 60_000; // an answer is kept for 30 minutes
+  const SOON = 5 * 60_000; // no internet yet, as after waking
+  let degrees = $state<number | null>(null);
+  $effect(() => {
+    if (!prefs.pillWeather) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let on = true;
+    const load = async () => {
+      clearTimeout(timer);
+      const w = await weather().catch(() => undefined);
+      if (!on) return;
+      if (w !== undefined) degrees = w?.now ?? null;
+      clearTimeout(timer);
+      timer = setTimeout(load, w && !w.old ? AGAIN : SOON);
+    };
+    load();
+    const off = onWeatherPlace(load);
+    return () => {
+      on = false;
+      clearTimeout(timer);
+      off.then((f) => f());
+    };
+  });
+  const singing = $derived(prefs.pillSong && song?.playing ? song : null);
+  const fresh = $derived(prefs.pillPhone ? unread : []);
+  const extras = $derived(
+    [prefs.pillWeather && degrees !== null && `${degrees}°`, prefs.pillBattery && battery !== null && `${Math.round(battery)}%`].filter((t) => t !== false),
+  );
 
   let timeEl: HTMLElement;
   let pulseEl = $state<HTMLElement>();
@@ -64,8 +105,9 @@
     void fontsReady;
     void last;
     void time;
-    void (song?.playing && song.title);
-    void unread.length;
+    void singing?.title;
+    void fresh.length;
+    void extras.join();
     void waiting;
     const el = pulse ? pulseEl : timeEl;
     const pad = hovering ? PAD_HOVER : PAD;
@@ -85,16 +127,17 @@
   <span class="layer">
     <span bind:this={timeEl} class={['fade', pulse ? 'out' : 'in']} aria-hidden={pulse ? 'true' : undefined}>
       <span class="dots time">{time}</span>
-      {#if song?.playing}
+      {#each extras as text}<span class="extra">{text}</span>{/each}
+      {#if singing}
         <span class="live"></span>
-        <span class="title">{song.title}</span>
+        <span class="title">{singing.title}</span>
       {/if}
       {#if waiting}
         <span class="unread" role="img" aria-label="Claude is asking"><span></span></span>
       {/if}
-      {#if unread.length}
-        <span class="unread" role="img" aria-label={`${unread.length} app${unread.length > 1 ? 's' : ''} with unread notifications`}>
-          {#each unread.slice(0, 3) as app (app)}<span></span>{/each}
+      {#if fresh.length}
+        <span class="unread" role="img" aria-label={`${fresh.length} app${fresh.length > 1 ? 's' : ''} with unread notifications`}>
+          {#each fresh.slice(0, 3) as app (app)}<span></span>{/each}
         </span>
       {/if}
     </span>
@@ -144,6 +187,11 @@
   .in {
     opacity: 1;
     transition-delay: 160ms;
+  }
+  .extra {
+    margin-left: 12px;
+    font: 12px 'Space Mono', monospace;
+    color: var(--ink-sub);
   }
   .live {
     width: 7px;

@@ -9,6 +9,7 @@ mod geometry;
 mod google;
 mod http;
 mod icons;
+mod instance;
 mod kdeconnect;
 mod keys;
 mod lyrics;
@@ -19,8 +20,10 @@ mod phone;
 mod player;
 mod queue;
 mod seek;
+mod settings;
 mod sheet;
 mod songs;
+mod sound;
 mod store;
 pub mod taskbar;
 mod toggles;
@@ -44,9 +47,6 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::SystemServices::{
     GUID_BATTERY_PERCENTAGE_REMAINING, GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
-};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_NOREPEAT, RegisterHotKey, VK_SPACE,
 };
 use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
@@ -227,6 +227,9 @@ unsafe extern "system" fn bar_proc(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if !instance::only_one() {
+        return;
+    }
     taskbar::install_panic_restore();
     window_list::note_current_app();
     tauri::Builder::default()
@@ -291,6 +294,12 @@ pub fn run() {
             store::todo_remove,
             store::note,
             store::note_save,
+            settings::settings,
+            settings::settings_set,
+            settings::autostart,
+            settings::autostart_set,
+            settings::quit,
+            sound::click,
             store::ink,
             store::ink_set,
             weather::weather,
@@ -318,15 +327,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
-            // Start with Windows: turned on once, at the first launch of a release build
-            // (a debug build would register target\debug, which needs the Vite dev server).
-            if !cfg!(debug_assertions) {
-                use tauri_plugin_autostart::ManagerExt;
-                let launch = handle.autolaunch();
-                if !launch.is_enabled().unwrap_or(true) {
-                    let _ = launch.enable();
-                }
-            }
+            settings::first_autostart(&handle);
             let _ = TASKBAR_CREATED.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
             place_bar(&handle);
             *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));
@@ -357,10 +358,9 @@ pub fn run() {
                             &GUID_BATTERY_PERCENTAGE_REMAINING,
                             DEVICE_NOTIFY_WINDOW_HANDLE,
                         );
-                        // Windows releases it when the bar's window goes
-                        let keys = MOD_ALT | MOD_NOREPEAT;
-                        let _ = RegisterHotKey(Some(hwnd), 1, keys, VK_SPACE.0 as u32);
                     }
+                    // Windows releases it when the bar's window goes
+                    settings::register(hwnd, settings::load().shortcut);
                 }
                 let h = handle.clone();
                 bar.on_window_event(move |e| match e {

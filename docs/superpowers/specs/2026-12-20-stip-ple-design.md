@@ -131,7 +131,7 @@ Each card is its own rounded tile. The Ask Claude bar sits at the bottom of the 
 
 **Search (Alt + Space)**: apps, Settings pages and files. It runs entirely on the laptop, never through Claude, with no web results. File search matches names in the user’s own folders (Desktop, Documents, Downloads, Pictures, Music, Videos, OneDrive). It reads those folders each time it opens, because Windows Search took 4 to 8 seconds with indexing off.
 
-**Settings (for the bar only)**: accent colour, dark or light, which tabs show, lyrics on or off, auto-start, the search shortcut.
+**Settings (for the bar only)**: what the pill shows (song, phone dots, weather, battery), which tabs show, Mood, sounds, start with Windows, the search shortcut (Alt + Space, Ctrl + Space or none) and Quit. The Ink and lyrics have their own controls in the Sheet.
 
 The Final mix board still shows a “Next up” events card on Home; it becomes the month calendar card.
 

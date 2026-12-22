@@ -20,6 +20,7 @@ Release build, Sheet closed, 60 seconds idle, then a 30-second CPU sample. Memor
 | 2026-12-21 | Milestone 4 (Seek), after using and closing it | 7 | 145 MB | 481 MB | 0.06 s |
 | 2026-12-22 | Milestone 7 (Phone), phone connected, after using the Phone tab | 7 | 148 MB | 452 MB | 0.03 s |
 | 2026-12-22 | Milestone 8 (Claude), test copy, five minutes after a chat | 7 | 129 MB | 421 MB | not comparable: the test copy polls |
+| 2026-12-22 | Milestone 9a (themes, weather, lyrics), installed, after some use | 7 | 162 MB | 490 MB | 0.03 s |
 
 Machine: ASUS ROG Strix G16, Windows 11 26H2 (26300), 2560×1600 at 150%.
 
@@ -29,8 +30,15 @@ Seek misses its goal of staying within 5 MB of 123 MB: after it has been used, a
 
 While a Claude chat is in use, `claude.exe` adds about 160 MB private. It is gone five minutes after the last answer.
 
+## Against the Windows taskbar
+
+The taskbar has no process of its own: it is part of `explorer.exe`, which was at 326 MB private on 2026-12-22 with the desktop and open folders, and keeps running under stip·ple. So stip·ple adds its memory; it does not replace the taskbar's. The 80 MB target was not met: WebView2 alone takes more.
+
+## Tried without success
+
+- WebView2's low memory target (`ICoreWebView2_19.MemoryUsageTargetLevel`) while the Sheet is hidden, 2026-12-22: 137.4 and 138.9 MB without it, 137.3 and 140.1 MB with it. Left out.
+
 ## Ideas not tried yet
 
 - Create the Sheet's webview on first open and destroy it some time after it closes.
-- Set WebView2's memory usage target to low (`ICoreWebView2_19.MemoryUsageTargetLevel`) while the Sheet is hidden.
 - Draw the bar natively and keep WebView2 only for the Sheet.

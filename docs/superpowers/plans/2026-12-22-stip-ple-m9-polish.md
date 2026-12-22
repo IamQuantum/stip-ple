@@ -1,6 +1,6 @@
 # Milestone 9: Polish and Release Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** stip·ple 1.0: a settings page, a pill that shows what Aditya wants, Mood, sounds, the startup animation, its own icon, and a README and installer fit to publish.
 
@@ -43,14 +43,14 @@
 
 **Interfaces — produces:** `Settings { pill: { song, phone, weather, battery }, tabs: { phone, notes, claude }, mood, sounds, lyrics, shortcut: "alt-space" | "ctrl-space" | "off" }`; commands `settings()`, `settings_set(settings) -> Result<Settings, String>`, `autostart()`, `autostart_set(on)`, `quit()`; event `settings`. Defaults: song and phone dots on, weather and battery off, all tabs on, the rest off, `alt-space`.
 
-- [ ] **Step 1: Failing tests.** Rust: `missing_or_damaged_settings_are_the_defaults`, `a_new_setting_keeps_the_others`, `a_taken_shortcut_keeps_the_old_one`. Page: a gear beside the Ink's name opens Settings in place of the tiles, Esc or Back leaves; each switch saves at once; `Home and the time can't be turned off`; a tab turned off disappears; Quit asks `Quit stip·ple? The Windows taskbar comes back.` before it quits.
-- [ ] **Step 2–4:** fail, implement, all green. **Step 5:** Snapshot.
+- [x] **Step 1: Failing tests.** Rust: `missing_or_damaged_settings_are_the_defaults`, `a_new_setting_keeps_the_others`, `a_taken_shortcut_keeps_the_old_one`. Page: a gear beside the Ink's name opens Settings in place of the tiles, Esc or Back leaves; each switch saves at once; `Home and the time can't be turned off`; a tab turned off disappears; Quit asks `Quit stip·ple? The Windows taskbar comes back.` before it quits.
+- [x] **Step 2–4:** fail, implement, all green. **Step 5:** Snapshot.
 
 ### Task 2: The pill's parts
 
 **Files:** Modify `src/bar/Dot.svelte` and its test, `weather.rs`.
 
-- [ ] Failing tests: each part shows only when on; weather is `22°` after the time; battery is `80%`, and `Status.svelte` then leaves its own out; the pill's width follows; no weather request while its part is off, one each 30 minutes while on, none while the bar is hidden. Implement, green, snapshot.
+- [x] Failing tests: each part shows only when on; weather is `22°` after the time; battery is `80%`, and `Status.svelte` then leaves its own out; the pill's width follows; no weather request while its part is off, one each 30 minutes while on, none while the bar is hidden. Implement, green, snapshot.
 
 ### Task 3: Mood
 
@@ -58,28 +58,39 @@
 
 **Interfaces — produces:** `coverAccent(pixels: Uint8ClampedArray, ink: Ink): { accent, onAccent } | null`: the strongest saturated hue of a 24×24 copy of the cover.
 
-- [ ] Failing tests: a red cover gives a red accent; `a colourless cover changes nothing`; `the accent can be seen in every Ink` (3:1 on `card`, `onAccent` 4.5:1 on it, for twelve hues and seven Inks); turned off, stopped or a song without a cover: the Ink's own accent. Implement, green, snapshot.
+- [x] Failing tests: a red cover gives a red accent; `a colourless cover changes nothing`; `the accent can be seen in every Ink` (3:1 on `card`, `onAccent` 4.5:1 on it, for twelve hues and seven Inks); turned off, stopped or a song without a cover: the Ink's own accent. Implement, green, snapshot.
 
 ### Task 4: Sounds
 
 **Files:** Create `src-tauri/src/sound.rs`; modify the places that send Pulses and toggles.
 
-- [ ] Failing tests: `a_click_is_a_short_quiet_wave` (made in code, under 40 ms, peak under a fifth of full), `silent_unless_turned_on`, `not_for_every_volume_step` (one click per Pulse, not per change). Played with Windows' `PlaySoundW` from memory. Implement, green, snapshot.
+- [x] Failing tests: `a_click_is_a_short_quiet_wave` (made in code, under 40 ms, peak under a fifth of full), `silent_unless_turned_on`, `not_for_every_volume_step` (one click per Pulse, not per change). Played with Windows' `PlaySoundW` from memory. Implement, green, snapshot.
 
 ### Task 5: Startup animation and icon
 
 **Files:** Create `src/bar/Startup.svelte` and its test, `docs/design/icon.svg`; replace `src-tauri/icons/*` with `npx tauri icon`.
 
-- [ ] Icon: 3×3 round dots in Night's text colour on its panel colour, the middle one in the accent.
-- [ ] Failing tests: dots fill the bar from the centre outwards and are gone within 900 ms, the red middle dot last; `the bar works during the animation`; it plays once per start. CSS only, no timer left. Implement, green, snapshot.
+- [x] Icon: 3×3 round dots in Night's text colour on its panel colour, the middle one in the accent.
+- [x] Failing tests: dots fill the bar from the centre outwards and are gone within 900 ms, the red middle dot last; `the bar works during the animation`; it plays once per start. CSS only, no timer left. Implement, green, snapshot.
 
 ### Task 6: Memory, README, release
 
-- [ ] Try WebView2's low memory target while the Sheet is hidden (`MemoryUsageTargetLevel`). Keep it only if it saves 10 MB or more and opening stays under 160 ms. Record both numbers in `docs/perf.md`.
-- [ ] `LICENSE` (MIT, Aditya Bhatia, 2026). README: what it does now, a GIF, all seven Inks, install steps, what needs setting up (KDE Connect, Google, Claude Code), what goes to the internet, the measured memory next to Explorer's with the plain note above, and known limits.
-- [ ] Version 1.0.0; run every live test; one full hand check of the installed build; the installer.
+- [x] Try WebView2's low memory target while the Sheet is hidden (`MemoryUsageTargetLevel`). Keep it only if it saves 10 MB or more and opening stays under 160 ms. Record both numbers in `docs/perf.md`.
+- [x] `LICENSE` (MIT, Aditya Bhatia, 2026). README: what it does now, a GIF, all seven Inks, install steps, what needs setting up (KDE Connect, Google, Claude Code), what goes to the internet, the measured memory next to Explorer's with the plain note above, and known limits.
+- [x] Version 1.0.0; run every live test; one full hand check of the installed build; the installer.
 - [ ] Only after Aditya's yes: a GitHub release `v1.0.0` with the installer. The installer is not signed, so Windows SmartScreen warns once; the README says how to go on.
 
 ## Left out
 
 The accent as a free choice (the Inks and Mood cover it), light or dark following Windows, automatic updates, and code signing.
+
+## Changes made while building
+
+- Settings are flat (`pillSong`, `tabPhone`, …) and lyrics keep their own button, so they are not in `Settings`.
+- `settings_set` answers with nothing or the reason it refused; the new values arrive with the `settings` event.
+- Two quick changes lost the first one (found by hand). Saves now wait for each other.
+- Mood keeps only the hue of the cover and starts from a bright version of it: averages looked dull.
+- The low memory target saved nothing and was left out.
+- The README pictures come from the real pages with a made-up backend.
+- After Aditya's hand check: a second copy could start and play over the first, so only one may run now; the click was too short and quiet to hear (now 70 ms, up to 0.6 of full); the bar shows only after the red dot is gone.
+- Asked for by Aditya after trying it: a volume, three sounds and a choice of when they play; the Home tab leaves the music view; a tray icon's menu opens over the flyout, which stays; an app known by its GUID (Discord) keeps its icon after it restarts.

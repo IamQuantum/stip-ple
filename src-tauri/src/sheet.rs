@@ -11,6 +11,7 @@ use crate::geometry::{self, Rect};
 use crate::{seek, window_list};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
@@ -214,22 +215,68 @@ pub fn hide_on_blur(app: &AppHandle) {
     page_visible(&w, false); // it starts closed
     let handle = app.clone();
     w.on_window_event(move |e| {
-        // our own window in front: this window was just reopened, not left
-        if let WindowEvent::Focused(false) = e
-            && let Some(w) = window(&handle)
-            && w.is_visible().unwrap_or(false)
-            && !window_list::is_ours(unsafe { GetForegroundWindow() })
-        {
-            *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() =
-                Some((Instant::now(), mode()));
-            hide(&handle, &w);
+        if let WindowEvent::Focused(false) = e {
+            front_changed(&handle, unsafe { GetForegroundWindow() });
         }
     });
+}
+
+/// The app whose tray icon was right-clicked, and when: its menu takes the focus.
+static MENU: Mutex<Option<(u32, Instant)>> = Mutex::new(None);
+/// How long an app may take to put its menu up.
+const MENU_GRACE: Duration = Duration::from_secs(1);
+
+pub fn menu_of(pid: Option<u32>) {
+    *MENU.lock().unwrap() = pid.map(|p| (p, Instant::now()));
+}
+
+/// Whether the flyout stays: the app in front is only showing the menu of its icon.
+/// `front` is 0 while Windows moves the focus.
+fn menu_is_up(menu: Option<(u32, Duration)>, front: u32, app_window: bool) -> bool {
+    menu.is_some_and(|(pid, age)| {
+        (front == pid && !app_window) || (age < MENU_GRACE && (front == pid || front == 0))
+    })
+}
+
+/// Another window came to the front: whatever is open closes, unless it is an icon's menu.
+pub fn front_changed(app: &AppHandle, front: HWND) {
+    // our own window in front: this window was just reopened, not left
+    let Some(w) = window(app).filter(|w| w.is_visible().unwrap_or(false)) else {
+        return;
+    };
+    if window_list::is_ours(front) {
+        return;
+    }
+    let menu = MENU.lock().unwrap().map(|(pid, at)| (pid, at.elapsed()));
+    if mode() == Mode::Tray
+        && menu_is_up(
+            menu,
+            window_list::pid_of(front),
+            window_list::is_app_window(&window_list::info(front)),
+        )
+    {
+        return;
+    }
+    *app.state::<SheetState>().blur_hidden_at.lock().unwrap() = Some((Instant::now(), mode()));
+    hide(app, &w);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_flyout_stays_under_the_menu_of_its_icon() {
+        let soon = Duration::from_millis(100);
+        let later = Duration::from_secs(20);
+        assert!(menu_is_up(Some((7, soon)), 7, false));
+        assert!(menu_is_up(Some((7, later)), 7, false)); // the menu is still open
+        assert!(menu_is_up(Some((7, soon)), 0, false)); // the focus is on its way
+        assert!(menu_is_up(Some((7, soon)), 7, true)); // some use their main window for it
+        assert!(!menu_is_up(Some((7, later)), 7, true)); // "Open" was chosen
+        assert!(!menu_is_up(Some((7, soon)), 8, false)); // a click somewhere else
+        assert!(!menu_is_up(None, 7, false)); // a left click
+    }
 
     #[test]
     fn opens_when_hidden() {

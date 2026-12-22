@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG};
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{Error, HSTRING, w};
@@ -220,8 +221,9 @@ pub async fn weather_places(name: String) -> Result<Vec<Place>, String> {
 }
 
 #[tauri::command]
-pub async fn weather_set(place: Place) {
+pub async fn weather_set(app: AppHandle, place: Place) {
     store::set_setting(PLACE, &serde_json::to_string(&place).unwrap_or_default());
+    let _ = app.emit("weather-place", ()); // the pill can show it too
 }
 
 #[cfg(test)]
