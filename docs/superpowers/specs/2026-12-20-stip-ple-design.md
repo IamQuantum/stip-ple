@@ -49,7 +49,7 @@ The bar is a thin, full-width strip across the top of the main screen, with thre
 | --- | --- |
 | Left | One-colour app icon per open window; the focused one shows its app name. Click an icon to switch to that window. |
 | Centre | The pill: dot-font time, current song with a red dot, notification dots, weather, battery. |
-| Right | Wi-Fi, battery and date, and an arrow that opens the Background apps flyout with every tray icon. Volume and brightness show only in Pulses. |
+| Right | Wi-Fi, battery and date, and an arrow that opens the Background apps flyout with every tray icon. The Wi-Fi icon opens the Wi-Fi list on Home. Volume and brightness show only in Pulses. |
 
 **Opening and closing**
 
@@ -119,7 +119,7 @@ Each card is its own rounded tile. The Ask Claude bar sits at the bottom of the 
 | Home | Calendar | Month view with today marked; no events | System clock |
 | Home | Now playing | Song, artist, art, dot progress bar, previous / pause / next; search YouTube Music and queue songs | The bar’s own player, or Windows media controls for Tide and other players |
 | Home | System | CPU, RAM, battery and network as dot meters | Windows performance counters |
-| Home | Toggles | Wi-Fi, Bluetooth, Do not disturb, Night light; volume and brightness sliders | Windows settings APIs |
+| Home | Toggles | Wi-Fi, Bluetooth, Do not disturb, Night light; volume and brightness sliders. Wi-Fi and Bluetooth name what is connected and open a list of networks in reach or paired devices | Windows settings APIs |
 | Phone | Phone | Battery level and connection state | KDE Connect |
 | Phone | Notifications | Latest WhatsApp, Instagram, Gmail and call notifications, each with a dot | KDE Connect |
 | Phone | Actions | Ring my phone, send a file, share clipboard | KDE Connect |

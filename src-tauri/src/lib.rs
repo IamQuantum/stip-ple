@@ -2,6 +2,7 @@ mod appbar;
 mod audio;
 mod brightness;
 mod clipboard;
+mod connections;
 mod geometry;
 mod google;
 mod http;
@@ -242,6 +243,12 @@ pub fn run() {
             brightness::set_brightness,
             toggles::get_toggles,
             toggles::set_toggle,
+            connections::connections,
+            connections::connected_name,
+            connections::wifi_scan,
+            connections::wifi_connect,
+            connections::connection_panel,
+            sheet::toggle_wifi,
             icons::window_icon,
             network::get_network,
             meters::get_power,

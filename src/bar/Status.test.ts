@@ -67,3 +67,10 @@ test('the arrow toggles the tray', async () => {
   await fireEvent.click(screen.getByRole('button', { name: 'Show background apps' }));
   expect(invoke).toHaveBeenCalledWith('toggle_tray');
 });
+
+test('the network icon opens the Wi-Fi list', async () => {
+  render(Status);
+  await settle();
+  await fireEvent.click(screen.getByRole('button', { name: 'Wi-Fi connected' }));
+  expect(invoke).toHaveBeenCalledWith('toggle_wifi');
+});

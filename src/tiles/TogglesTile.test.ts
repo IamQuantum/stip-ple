@@ -15,20 +15,34 @@ vi.mock('@tauri-apps/api/event', () => ({
 let brightness: number | null = 60;
 let visibility: DocumentVisibilityState = 'visible';
 let setToggleReply = false;
+let names: Record<string, string> = {};
+let list: unknown = [];
+let connectFails = false;
+const net = (name: string, more = {}) => ({ name, connected: false, known: false, secured: true, signal: 3, ...more });
 
 beforeEach(() => {
   vi.useFakeTimers();
   brightness = 60;
   setToggleReply = false;
+  names = {};
+  connectFails = false;
+  list = [net('Home', { connected: true, known: true }), net('Work', { known: true }), net('Cafe')];
   handlers.clear();
   visibility = 'visible';
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
-  vi.mocked(invoke).mockReset().mockImplementation(async (cmd: string) => {
+  vi.mocked(invoke).mockReset().mockImplementation(async (cmd: string, args?: unknown) => {
     switch (cmd) {
       case 'get_toggles':
         return [['wifi', true], ['bluetooth', true], ['do-not-disturb', false], ['night-light', false]];
       case 'set_toggle':
         return setToggleReply;
+      case 'connected_name':
+        return names[(args as { kind: string }).kind] ?? null;
+      case 'connections':
+        if (typeof list === 'string') throw list;
+        return list;
+      case 'wifi_connect':
+        if (connectFails) throw "Couldn't connect to Work";
       case 'get_volume':
         return { level: 40, muted: false };
       case 'get_brightness':
@@ -107,4 +121,68 @@ test('toggles are read again each time the Sheet opens', async () => {
   document.dispatchEvent(new Event('visibilitychange'));
   await settle();
   expect(reads()).toBe(2);
+});
+
+const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
+const openList = async (name: string) => {
+  render(TogglesTile);
+  await settle();
+  await fireEvent.click(screen.getByRole('button', { name }));
+  await settle();
+};
+
+test('the toggles name what is connected', async () => {
+  names = { wifi: 'Home', bluetooth: 'Buds +1' };
+  render(TogglesTile);
+  await settle();
+  expect(screen.getByRole('button', { name: 'Wi-Fi, Home' })).toHaveTextContent('Home');
+  expect(screen.getByRole('button', { name: 'Bluetooth, Buds +1' })).toBeInTheDocument();
+  names = { wifi: 'Cafe' };
+  handlers.get('network')!({ payload: 'wifi' });
+  await settle();
+  expect(screen.getByRole('button', { name: 'Wi-Fi, Cafe' })).toBeInTheDocument();
+});
+
+test('the Wi-Fi list shows networks, and looks for new ones once', async () => {
+  await openList('Wi-Fi networks');
+  expect(screen.getAllByRole('listitem').map((l) => l.textContent?.trim())).toEqual(['Home Connected', 'Work Saved', 'Cafe']);
+  expect(calls('wifi_scan')).toHaveLength(1);
+  expect(calls('connections')).toHaveLength(2); // at once, and after looking
+  await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
+});
+
+test('a saved network connects here, a new one in the panel of Windows', async () => {
+  await openList('Wi-Fi networks');
+  await fireEvent.click(screen.getByRole('button', { name: /^Home/ }));
+  await fireEvent.click(screen.getByRole('button', { name: /^Cafe/ }));
+  expect(calls('connection_panel')).toEqual([{ kind: 'wifi' }]);
+  connectFails = true;
+  await fireEvent.click(screen.getByRole('button', { name: /^Work/ }));
+  await settle();
+  expect(calls('wifi_connect')).toEqual([{ name: 'Work' }]);
+  expect(screen.getByRole('status')).toHaveTextContent("Couldn't connect to Work");
+});
+
+test('a Bluetooth device connects in the panel of Windows', async () => {
+  list = [net('Buds', { known: true, signal: null })];
+  await openList('Bluetooth devices');
+  await fireEvent.click(screen.getByRole('button', { name: /^Buds/ }));
+  expect(calls('connection_panel')).toEqual([{ kind: 'bluetooth' }]);
+  expect(calls('wifi_scan')).toEqual([]);
+});
+
+test('says why a list is empty', async () => {
+  list = 'location';
+  await openList('Wi-Fi networks');
+  expect(screen.getByRole('status')).toHaveTextContent('Turn on location in Windows to see networks');
+  expect(screen.queryAllByRole('listitem')).toEqual([]);
+});
+
+test('closing the Sheet closes the list', async () => {
+  await openList('Wi-Fi networks');
+  visibility = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
 });

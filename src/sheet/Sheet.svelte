@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hideSheet, mediaNext, mediaPrevious, mediaToggle, toggleSeek, type TabId } from '../lib/ipc';
+  import { hideSheet, mediaNext, mediaPrevious, mediaToggle, toggleSeek, type Listed, type TabId } from '../lib/ipc';
   import { DEFAULT_INK } from '../lib/inks';
   import ClipboardTile from '../tiles/ClipboardTile.svelte';
   import ClockTile from '../tiles/ClockTile.svelte';
@@ -23,6 +23,11 @@
   let tab = $state<TabId>('home');
   // the music view stands in for the Home tiles until Back or Esc
   let music = $state(false);
+  /** The Wi-Fi or Bluetooth list on Home; the bar's network icon opens it too. */
+  let { list = $bindable(null) }: { list?: Listed | null } = $props();
+  $effect(() => {
+    if (list) [tab, music] = ['home', false];
+  });
 
   const onkeydown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -52,7 +57,7 @@
     <div class="head">
       <div class="tabs" role="tablist">
         {#each TABS as [id, name]}
-          <button role="tab" aria-selected={tab === id ? 'true' : 'false'} class={{ sel: tab === id }} onclick={() => (tab = id)}>
+          <button role="tab" aria-selected={tab === id ? 'true' : 'false'} class={{ sel: tab === id }} onclick={() => ([tab, list] = [id, null])}>
             {name}
           </button>
         {/each}
@@ -67,9 +72,9 @@
         <ClockTile />
         <PlaceholderTile title="Weather" />
         <CalendarTile />
-        <NowPlayingTile onopen={() => (music = true)} />
+        <NowPlayingTile onopen={() => ([music, list] = [true, null])} />
         <SystemTile />
-        <TogglesTile />
+        <TogglesTile bind:list />
       {:else if tab === 'phone'}
         <PhoneTab />
       {:else if tab === 'notes'}
