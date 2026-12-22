@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Security::Cryptography::{BCRYPT_SHA1_ALG_HANDLE, BCryptHash};
@@ -24,7 +24,10 @@ use zbus::message::Type;
 use zbus::zvariant::{DynamicType, OwnedValue};
 use zbus::{Connection, Message, MessageStream};
 
-use crate::phone::{Alert, Link, PhoneState, alert_text, app_label, missed_call};
+use crate::handoff::{self, Held};
+use crate::phone::{Alert, Got, Kind, Link, PhoneState, alert_text, app_label, missed_call};
+use crate::{seek::on_shell, settings, sheet};
+use std::path::{Path, PathBuf};
 
 const NAME: &str = "org.kde.kdeconnect";
 const ROOT: &str = "/modules/kdeconnect";
@@ -201,6 +204,8 @@ async fn load(c: &Connection, id: &str, s: &mut PhoneState) {
     let b = props(c, &object(id, "battery"), battery).await;
     let level = b.get("charge").and_then(|v| i32::try_from(v).ok());
     s.battery(level.unwrap_or(-1), flag(&b, "isCharging"));
+    let clipboard = props(c, &object(id, "clipboard"), &format!("{DEVICE}.clipboard")).await;
+    s.sync = !flag(&clipboard, "isAutoShareDisabled");
     let interface = "org.kde.kdeconnect.device.notifications";
     let path = object(id, "notifications");
     let Ok(reply) = call(c, &path, interface, "activeNotifications", &()).await else {
@@ -240,6 +245,66 @@ fn tell(app: &AppHandle) {
 
 fn pulse(app: &AppHandle, from: &str) {
     let _ = app.emit("phone-alert", News { app: from.into() });
+}
+
+/// A few words in the pill.
+fn say(app: &AppHandle, words: &str) {
+    let _ = app.emit("phone-told", words);
+}
+
+/// A file of ours in KDE Connect's words; it also names web pages and texts, which it opens itself.
+fn local_file(url: &str) -> Option<PathBuf> {
+    let url = tauri::Url::parse(url).ok()?;
+    if url.scheme() != "file" || url.host().is_some() {
+        return None;
+    }
+    url.to_file_path().ok()
+}
+
+/// A file came from the phone. A picture is ready to paste at once.
+fn received(app: &AppHandle, path: PathBuf) {
+    let got = PHONE.lock().unwrap().received(path, now());
+    tell(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let copy = got.kind == Kind::Picture && settings::load().phone_pictures;
+        let copied = copy && copy_file(got).await;
+        say(
+            &app,
+            if copied {
+                "PICTURE COPIED"
+            } else {
+                "FILE FROM PHONE"
+            },
+        );
+    });
+}
+
+/// Windows says that something was copied. Only what KDE Connect put there is read.
+pub fn copied(app: &AppHandle) {
+    if !handoff::from_phone() {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let text = handoff::text().unwrap_or_default();
+        let new = PHONE.lock().unwrap().copied(text, now());
+        if new.is_some() {
+            tell(&app);
+            say(&app, "TEXT FROM PHONE COPIED");
+        }
+    });
+}
+
+async fn copy_file(got: Got) -> bool {
+    let work = move || {
+        match got.kind {
+            Kind::Clip => handoff::copy_text(&got.text),
+            kind => handoff::copy(&got.path, kind == Kind::Picture),
+        }
+        .is_ok()
+    };
+    on_shell(work).await == Some(true)
 }
 
 /// One signal from KDE Connect; false when the whole state should be read again.
@@ -288,6 +353,14 @@ async fn heard(app: &AppHandle, c: &Connection, id: &str, since: Instant, m: &Me
             PHONE.lock().unwrap().removed(&key);
         }
         ("notifications", "allNotificationsRemoved") => PHONE.lock().unwrap().clear(),
+        ("share", "shareReceived") => {
+            let file = body::<String>(m).and_then(|url| local_file(&url));
+            if let Some(path) = file.filter(|p| p.is_file()) {
+                received(app, path);
+            }
+            return true;
+        }
+        ("clipboard", "autoShareDisabledChanged") => return false,
         ("telephony", "callReceived") => {
             let Some((event, number, contact)) = body::<(String, String, String)>(m) else {
                 return true;
@@ -343,7 +416,10 @@ async fn follow(app: &AppHandle) -> Option<()> {
             }
             *LINE.lock().unwrap() = Some((c.clone(), id.clone()));
             since = Instant::now();
-            *PHONE.lock().unwrap() = s;
+            let mut kept = PHONE.lock().unwrap();
+            s.got = std::mem::take(&mut kept.got);
+            *kept = s;
+            drop(kept);
             tell(app);
         }
         let next = std::future::poll_fn(|cx| std::pin::Pin::new(&mut messages).poll_next(cx));
@@ -419,12 +495,105 @@ pub async fn phone_ring() -> Result<(), String> {
     act("findmyphone", "ring", &()).await
 }
 
-#[tauri::command]
-pub async fn phone_share_clipboard() -> Result<(), String> {
-    act("clipboard", "sendClipboard", &()).await
+fn connected() -> Result<(), String> {
+    let on = PHONE.lock().unwrap().link == Link::On;
+    on.then_some(()).ok_or(AWAY.into())
 }
 
-fn file_url(path: &str) -> Option<String> {
+async fn send(files: &[PathBuf]) -> Result<(), String> {
+    let urls: Vec<String> = files.iter().filter_map(|f| file_url(f)).collect();
+    if urls.is_empty() {
+        return Err("Only files can be sent".into());
+    }
+    act("share", "shareUrls", &(urls,)).await
+}
+
+/// Text through KDE Connect's clipboard, a picture or files as files.
+#[tauri::command]
+pub async fn phone_share_clipboard() -> Result<(), String> {
+    connected()?;
+    match on_shell(handoff::held).await.flatten() {
+        Some(Held::Files(files)) => send(&files).await,
+        Some(Held::Text) => act("clipboard", "sendClipboard", &()).await,
+        Some(Held::Nothing) => Err("Nothing on the clipboard to send".into()),
+        None => Err("Windows didn't give the clipboard".into()),
+    }
+}
+
+/// Closes the Sheet, lets the person pick an area and sends that picture.
+#[tauri::command]
+pub async fn phone_screenshot(app: AppHandle) -> Result<(), String> {
+    connected()?;
+    sheet::hide_after_opening(&app);
+    let picked = on_shell(|| {
+        // the picker freezes the screen as it starts: the Sheet must be gone by then
+        std::thread::sleep(Duration::from_millis(200));
+        handoff::snip().then(handoff::held).flatten()
+    });
+    if let Some(Some(Held::Files(files))) = picked.await {
+        let sent = send(&files).await;
+        say(
+            &app,
+            if sent.is_ok() {
+                "SENDING TO PHONE"
+            } else {
+                "PHONE NOT REACHED"
+            },
+        );
+    }
+    Ok(())
+}
+
+/// Files dragged onto the bar.
+pub fn dropped(app: &AppHandle, files: Vec<PathBuf>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let files: Vec<PathBuf> = files.into_iter().filter(|f| f.is_file()).collect();
+        match send(&files).await {
+            Ok(()) => say(&app, "SENDING TO PHONE"),
+            Err(why) => say(&app, &why.to_uppercase()),
+        }
+    });
+}
+
+/// Files are over the bar: says what letting go would do.
+pub fn hovered(app: &AppHandle) {
+    if connected().is_ok() {
+        say(app, "DROP TO SEND TO PHONE");
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Act {
+    Copy,
+    Open,
+    Folder,
+}
+
+/// Does something with a file from the list the phone filled.
+#[tauri::command]
+pub async fn phone_got(id: u32, act: Act) -> Result<(), String> {
+    let found = PHONE
+        .lock()
+        .unwrap()
+        .got
+        .iter()
+        .find(|g| g.id == id)
+        .cloned();
+    let got = found
+        .filter(|g| g.kind == Kind::Clip || g.path.is_file())
+        .ok_or("It is no longer there")?;
+    let done = match act {
+        Act::Copy => copy_file(got).await,
+        _ if got.kind == Kind::Clip => return Err("A text can only be copied".into()),
+        Act::Open if got.kind == Kind::Other => return Err("Open it from its folder".into()),
+        _ => on_shell(move || handoff::show(&got.path, act == Act::Folder)).await == Some(true),
+    };
+    done.then_some(()).ok_or("Windows didn't allow it".into())
+}
+
+fn file_url(path: &Path) -> Option<String> {
     tauri::Url::from_file_path(path).ok().map(String::from)
 }
 
@@ -448,15 +617,13 @@ fn pick(owner: isize) -> Option<String> {
 
 #[tauri::command]
 pub async fn phone_send_file(app: AppHandle) -> Result<(), String> {
-    if PHONE.lock().unwrap().link != Link::On {
-        return Err(AWAY.into());
-    }
+    connected()?;
     let sheet = app
         .get_webview_window("sheet")
         .and_then(|w| Some(w.hwnd().ok()?.0 as isize));
-    let picked = crate::seek::on_shell(move || pick(sheet.unwrap_or(0))).await;
-    match picked.flatten().as_deref().and_then(file_url) {
-        Some(url) => act("share", "shareUrl", &(url,)).await,
+    let picked = on_shell(move || pick(sheet.unwrap_or(0))).await;
+    match picked.flatten() {
+        Some(file) => send(&[file.into()]).await,
         None => Ok(()),
     }
 }
@@ -477,9 +644,23 @@ mod tests {
     #[test]
     fn file_urls_are_escaped() {
         assert_eq!(
-            file_url(r"C:\Users\A\My Files\été.pdf").unwrap(),
+            file_url(Path::new(r"C:\Users\A\My Files\été.pdf")).unwrap(),
             "file:///C:/Users/A/My%20Files/%C3%A9t%C3%A9.pdf"
         );
+    }
+
+    #[test]
+    fn only_files_on_this_pc_are_taken() {
+        let f = |u: &str| local_file(u).map(|p| p.display().to_string());
+        let shot = r"C:\Users\A\Downloads\Bild 1 #2 é.png";
+        assert_eq!(
+            f("file:///C:/Users/A/Downloads/Bild 1 %232 é.png").as_deref(),
+            Some(shot)
+        );
+        assert_eq!(f("https://example.com/a.png"), None);
+        assert_eq!(f("file://server/share/a.png"), None);
+        assert_eq!(f(r"C:\Temp\kdeconnect-abc.txt"), None);
+        assert_eq!(f(""), None);
     }
 
     #[test]

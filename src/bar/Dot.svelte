@@ -1,6 +1,6 @@
 <script lang="ts">
   import { everyMinute, formatTime } from '../lib/clock';
-  import { getPower, nowPlaying, onBrightness, onCharging, onChatAlert, onChatWaiting, onNowPlaying, onPhone, onPhoneAlert, onPower, onVolume, onWeatherPlace, phone, toggleSheet, weather, type NowPlaying } from '../lib/ipc';
+  import { getPower, nowPlaying, onBrightness, onCharging, onChatAlert, onChatWaiting, onNowPlaying, onPhone, onPhoneAlert, onPhoneTold, onPower, onVolume, onWeatherPlace, phone, toggleSheet, weather, type NowPlaying } from '../lib/ipc';
   import { createPulse, type Pulse } from '../lib/pulse';
   import { click, prefs } from '../lib/settings.svelte';
   import PulseView from './Pulse.svelte';
@@ -88,6 +88,7 @@
       onCharging((level) => pulses.show({ kind: 'charging', level })),
       onNowPlaying((now) => follow(now, true)),
       onPhoneAlert((app) => pulses.show({ kind: 'phone', app })),
+      onPhoneTold((words) => pulses.show({ kind: 'told', words })),
       onPhone((s) => (unread = s.unread)),
       onChatAlert((what) => pulses.show({ kind: 'claude', what })),
       onChatWaiting((w) => (waiting = w)),

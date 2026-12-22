@@ -3,6 +3,7 @@ export type Pulse =
   | { kind: 'volume' | 'brightness'; level: number; muted?: boolean }
   | { kind: 'charging'; level: number }
   | { kind: 'phone'; app: string }
+  | { kind: 'told'; words: string }
   | { kind: 'claude'; what: 'asks' | 'done' }
   | { kind: 'song'; title: string; artist: string };
 

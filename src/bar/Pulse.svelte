@@ -24,6 +24,11 @@
   <span class="live"></span>
   <span class="name">{pulse.app}</span>
 </span>
+{:else if pulse.kind === 'told'}
+<span class="pulse">
+  <span class="live"></span>
+  <span class="name">{pulse.words}</span>
+</span>
 {:else if pulse.kind === 'claude'}
 <span class="pulse">
   <span class="live"></span>

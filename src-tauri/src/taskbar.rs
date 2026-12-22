@@ -7,7 +7,8 @@ use windows::Win32::UI::Shell::{
     ABM_GETSTATE, ABM_SETSTATE, ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_SHOW, OBJID_WINDOW, SW_HIDE, SW_SHOW, ShowWindow, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_SHOW, IsWindowVisible, OBJID_WINDOW, SW_HIDE, SW_SHOW, ShowWindow,
+    WINEVENT_OUTOFCONTEXT,
 };
 
 pub trait TaskbarApi {
@@ -56,6 +57,21 @@ impl TaskbarApi for Win32Taskbar {
             }
         }
     }
+}
+
+/// The taskbar's state from before it was hidden, to hand to another process.
+pub fn previous_state() -> isize {
+    PREV_STATE.load(Ordering::SeqCst)
+}
+
+/// Shows the taskbar as it was, from a process that didn't hide it.
+pub fn bring_back(state: isize) {
+    PREV_STATE.store(state, Ordering::SeqCst);
+    Win32Taskbar.set_visible(true);
+}
+
+pub fn is_shown() -> bool {
+    crate::tray_host::explorer_tray().is_some_and(|t| unsafe { IsWindowVisible(t) }.as_bool())
 }
 
 unsafe extern "system" fn on_show(

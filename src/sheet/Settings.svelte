@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chatStop, getAutostart, quit, setAutostart, setSettings, type Settings, type Shortcut, type SoundStyle } from '../lib/ipc';
+  import { chatStop, getAutostart, getPower, quit, setAutostart, setSettings, type Settings, type Shortcut, type SoundStyle } from '../lib/ipc';
   import Slider from '../tiles/Slider.svelte';
   import { click, prefs } from '../lib/settings.svelte';
 
@@ -15,6 +15,7 @@
     ]],
     ['TABS', [
       ['tabPhone', 'Phone', ''],
+      ['phonePictures', 'Copy phone pictures', 'Ready to paste as they arrive'],
       ['tabNotes', 'Notes', ''],
       ['tabClaude', 'Claude', 'With the Ask bar'],
     ]],
@@ -47,6 +48,8 @@
   let starts = $state(false);
   let quitting = $state(false);
   getAutostart().then((on) => (starts = !!on));
+  let battery = $state(true);
+  getPower().then((p) => (battery = p?.battery !== null));
 
   // one after the other: each save carries every choice, so it must know the one before
   let last = Promise.resolve();
@@ -87,7 +90,7 @@
 {#each GROUPS as [title, switches]}
   <section class="tile" aria-label={title}>
     <span class="label">{title}</span>
-    {#each switches as [key, name, hint]}{@render toggle(name, hint, prefs[key], () => flip(key))}{/each}
+    {#each switches.filter(([key]) => key !== 'pillBattery' || battery) as [key, name, hint]}{@render toggle(name, hint, prefs[key], () => flip(key))}{/each}
     {#if title === 'FEEL' && prefs.sounds}
       <Slider label="Sound volume" short="VOL" value={loud ?? prefs.soundVolume} onchange={setLoud} />
       <div class="styles" role="radiogroup" aria-label="Sound">
@@ -103,6 +106,7 @@
 <section class="tile" aria-label="WINDOWS">
   <span class="label">WINDOWS</span>
   {@render toggle('Start with Windows', '', starts, () => setAutostart(!starts).then((on) => (starts = on)))}
+  {@render toggle('Tell me about updates', 'Asks GitHub once a day', prefs.updates, () => flip('updates'))}
   <fieldset>
     <legend>Search shortcut</legend>
     {#each SHORTCUTS as [id, name]}

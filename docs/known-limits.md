@@ -52,6 +52,9 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Needs KDE Connect on the phone and the laptop, paired, on the same Wi-Fi. With more than one paired phone, only the first is used.
 - Only WhatsApp, Instagram, Gmail and calls are shown, the four newest. The time is when stip·ple saw a notification arrive, so ones that were already on the phone have none.
 - A ringing call only pulses. KDE Connect does not say when a call is answered, so only a missed call gets a row, and it stays until the phone disconnects or newer ones push it out.
+- The three newest things from the phone, files and copied texts, are listed until stip·ple ends. They are kept in memory only. Text counts as from the phone when KDE Connect's service put it on the clipboard; text marked as private is not listed. KDE Connect decides where they are saved.
+- "Sending to phone" means KDE Connect took the file; it doesn't say whether it arrived. Pictures made for the phone stay in `%LOCALAPPDATA%\stip-ple\to-phone` for an hour, and are removed when the next one is sent.
+- "Screenshot to phone" waits a minute for Windows' area picker, and needs the picker to copy its picture, which is its default.
 - Notifications the phone marks as silent get a row but no Pulse or dot.
 - After sign-in, or when KDE Connect closes, stip·ple looks for it every 30 seconds for five minutes; after that only when the Phone tab opens.
 - Which programs run on the laptop is not checked: any program of the same user can talk on KDE Connect's bus, and so could send a made-up alert.

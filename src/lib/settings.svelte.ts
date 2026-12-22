@@ -16,6 +16,8 @@ export const prefs: Settings = $state({
   soundPulses: true,
   soundToggles: true,
   shortcut: 'alt-space',
+  updates: true,
+  phonePictures: true,
 });
 
 /** Reads the choices and follows changes. Mount after it, or parts that are off show for a moment. */
