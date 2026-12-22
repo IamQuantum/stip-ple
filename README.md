@@ -13,7 +13,7 @@ stip·ple replaces the Windows 11 taskbar with a single dot-matrix top bar. Clic
 - **The Dot**: the time in round dots, the song that is playing and dots for new phone notifications. Weather and battery can join it.
 - **The Sheet**: four tabs.
   - **Home**: clock, weather, calendar, now playing with timed lyrics, system meters, volume, brightness and quick toggles with your Wi-Fi networks and Bluetooth devices.
-  - **Phone**: your Android phone's battery, WhatsApp, Instagram, Gmail and calls; ring it, send it a file or the clipboard.
+  - **Phone**: your Android phone's battery, WhatsApp, Instagram, Gmail and calls; ring it, send it files, the clipboard or a screenshot. Pictures you share from the phone are ready to paste.
   - **Notes**: to-dos, a quick note, clipboard history, screenshots and screen recording.
   - **Claude**: ask Claude to do things on your PC. It asks you before it changes files or runs most commands.
 - **The bar**: your open windows on the left; background apps, network, battery and date on the right.
@@ -35,7 +35,7 @@ Windows 11 only, on the main screen only.
 1. Download `stip-ple_1.0.0_x64-setup.exe` from [Releases](https://github.com/IamQuantum/stip-ple/releases) and run it.
 2. The installer is not signed, so Windows SmartScreen may stop it the first time. If you trust it, choose **More info**, then **Run anyway**. You can also build it yourself, below.
 
-stip·ple starts with Windows; you can turn that off in its settings (the sliders icon in the Sheet). **Quit stip·ple**, also there, brings the Windows taskbar back. If the taskbar ever stays hidden, run `stip-ple --restore-taskbar` or restart Windows Explorer.
+stip·ple starts with Windows; you can turn that off in its settings (the sliders icon in the Sheet). **Quit stip·ple**, also there, brings the Windows taskbar back. If stip·ple is ever ended by force, a small helper brings the taskbar back. Should it still stay hidden, run `stip-ple --restore-taskbar` or restart Windows Explorer.
 
 ### Optional parts
 
@@ -52,6 +52,7 @@ No analytics, and no account for stip·ple itself. It contacts:
 - **YouTube Music and GitHub**, when you use the built-in player (GitHub for yt-dlp, which fetches the songs)
 - **Google**, only after you sign in for your playlists
 - **Open-Meteo**, once you choose a city
+- **GitHub**, once a day, to see whether a newer version is out. You can turn this off in the settings
 - **LRCLIB**, only while lyrics are on: the title, artist and length of the song
 - **Claude**, only what you ask in the Claude tab and what it reads to answer
 

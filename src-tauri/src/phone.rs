@@ -4,6 +4,8 @@ use serde::Serialize;
 
 /// How many notifications the Phone tab shows.
 const KEEP: usize = 4;
+/// How many files from the phone.
+const FILES: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -30,6 +32,41 @@ pub struct Alert {
     pub time: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Picture,
+    /// Text and PDF: safe to open.
+    Text,
+    /// Anything else, programs too: only shown in its folder.
+    Other,
+    /// Text from the phone's clipboard.
+    Clip,
+}
+
+/// A file or a text the phone sent. Where it is stays here: the page asks by its number.
+#[derive(Clone, Serialize)]
+pub struct Got {
+    pub id: u32,
+    pub name: String,
+    pub kind: Kind,
+    pub time: String,
+    #[serde(skip)]
+    pub path: std::path::PathBuf,
+    /// All of a text; `name` is its start.
+    #[serde(skip)]
+    pub text: String,
+}
+
+pub fn kind_of(name: &str) -> Kind {
+    let end = name.rsplit_once('.').map(|(_, e)| e.to_lowercase());
+    match end.as_deref().unwrap_or_default() {
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "heic" => Kind::Picture,
+        "txt" | "pdf" => Kind::Text,
+        _ => Kind::Other,
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct PhoneState {
     pub link: Link,
@@ -39,6 +76,10 @@ pub struct PhoneState {
     pub alerts: Vec<Alert>,
     /// Apps with something new since the Phone tab was last open, newest first.
     pub unread: Vec<String>,
+    /// The newest files from the phone, newest first.
+    pub got: Vec<Got>,
+    /// KDE Connect sends what is copied here to the phone by itself.
+    pub sync: bool,
 }
 
 /// The apps the Phone tab shows; None for every other one.
@@ -82,6 +123,8 @@ impl PhoneState {
             battery: None,
             alerts: Vec::new(),
             unread: Vec::new(),
+            got: Vec::new(),
+            sync: true,
         }
     }
 
@@ -119,6 +162,45 @@ impl PhoneState {
         fresh
     }
 
+    pub fn received(&mut self, path: std::path::PathBuf, time: String) -> Got {
+        let name = path.file_name().unwrap_or_default();
+        let name = crate::clipboard::preview(&name.to_string_lossy());
+        let got = Got {
+            id: self.got.first().map_or(1, |g| g.id + 1),
+            kind: kind_of(&name),
+            name,
+            time,
+            path,
+            text: String::new(),
+        };
+        self.list(got)
+    }
+
+    /// Text the phone put on the clipboard here; None when it is the newest already: Windows
+    /// tells of one copy several times.
+    pub fn copied(&mut self, text: String, time: String) -> Option<Got> {
+        if text.trim().is_empty() || self.got.first().is_some_and(|g| g.text == text) {
+            return None;
+        }
+        Some(self.list(Got {
+            id: self.got.first().map_or(1, |g| g.id + 1),
+            kind: Kind::Clip,
+            name: crate::clipboard::preview(&text),
+            time,
+            path: Default::default(),
+            text,
+        }))
+    }
+
+    fn list(&mut self, got: Got) -> Got {
+        // sent again
+        self.got
+            .retain(|g| (&g.path, &g.text) != (&got.path, &got.text));
+        self.got.insert(0, got.clone());
+        self.got.truncate(FILES);
+        got
+    }
+
     pub fn removed(&mut self, id: &str) {
         let Some(i) = self.alerts.iter().position(|a| a.id == id) else {
             return;
@@ -142,6 +224,50 @@ impl PhoneState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copied_text_is_listed_once() {
+        let mut s = PhoneState::new();
+        let mut copy = |t: &str| s.copied(t.into(), "10:00".into()).map(|g| g.name);
+        assert_eq!(copy("one\n two").as_deref(), Some("one two"));
+        assert_eq!(copy("one\n two"), None);
+        assert_eq!(copy("  "), None);
+        assert!(copy("other").is_some());
+        assert!(copy("one\n two").is_some());
+        assert_eq!(s.got.len(), 2);
+        assert_eq!(
+            (s.got[0].kind, s.got[0].text.as_str()),
+            (Kind::Clip, "one\n two")
+        );
+        s.received("C:/a.png".into(), "10:01".into());
+        s.received("C:/b.png".into(), "10:01".into());
+        assert_eq!(s.got.len(), 3);
+    }
+
+    #[test]
+    fn keeps_the_newest_files() {
+        let mut s = PhoneState::new();
+        for n in ["a.png", "b.pdf", "c.exe", "d.jpg.exe", "e.JPG", "b.pdf"] {
+            s.received(
+                std::path::Path::new(r"C:\Downloads").join(n),
+                "10:00".into(),
+            );
+        }
+        let now: Vec<_> = s.got.iter().map(|g| (g.name.as_str(), g.kind)).collect();
+        let want = [
+            ("b.pdf", Kind::Text),
+            ("e.JPG", Kind::Picture),
+            ("d.jpg.exe", Kind::Other),
+        ];
+        assert_eq!(now, want);
+        let mut ids: Vec<_> = s.got.iter().map(|g| g.id).collect();
+        ids.dedup();
+        assert_eq!(ids.len(), 3);
+        s.reachable(false); // the files are here now
+        assert_eq!(s.got.len(), 3);
+        // the page never learns where they are
+        assert!(!serde_json::to_string(&s).unwrap().contains("Downloads"));
+    }
 
     fn alert(id: &str, app: &str, text: &str) -> Alert {
         Alert {

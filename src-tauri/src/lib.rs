@@ -7,6 +7,8 @@ mod clipboard;
 mod connections;
 mod geometry;
 mod google;
+pub mod guard;
+mod handoff;
 mod http;
 mod icons;
 mod instance;
@@ -30,6 +32,7 @@ mod toggles;
 mod tray_data;
 mod tray_host;
 mod tray_window;
+mod update;
 mod weather;
 mod window_list;
 mod ytdlp;
@@ -38,19 +41,24 @@ mod ytmusic;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::Emitter;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent};
+use tauri::{
+    AppHandle, DragDropEvent, Manager, PhysicalPosition, PhysicalSize, RunEvent, WindowEvent,
+};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromWindow,
 };
+use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::SystemServices::{
     GUID_BATTERY_PERCENTAGE_REMAINING, GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
 };
 use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_WINDOW_HANDLE, WM_HOTKEY};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DEVICE_NOTIFY_WINDOW_HANDLE, WM_CLIPBOARDUPDATE, WM_HOTKEY,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
 };
@@ -123,7 +131,11 @@ fn place_bar(app: &AppHandle) {
     let got = appbar::register(hwnd, want).unwrap_or(want);
     let _ = bar.set_size(PhysicalSize::new(got.width() as u32, got.height() as u32));
     let _ = bar.set_position(PhysicalPosition::new(got.left, got.top));
-    *app.state::<SheetState>().bar.lock().unwrap() = Some((got, m.scale));
+    let fit = geometry::fit(m);
+    if let Some(w) = sheet::window(app) {
+        let _ = w.set_zoom(fit);
+    }
+    *app.state::<SheetState>().bar.lock().unwrap() = Some((got, m.scale * fit));
     sheet::place(app);
 }
 
@@ -155,6 +167,11 @@ unsafe extern "system" fn bar_proc(
                 taskbar::on_taskbar_created(&Win32Taskbar);
             }
         });
+    }
+    if msg == WM_CLIPBOARDUPDATE
+        && let Some(app) = APP.get()
+    {
+        kdeconnect::copied(app);
     }
     if msg == WM_HOTKEY
         && let Some(app) = APP.get()
@@ -313,6 +330,8 @@ pub fn run() {
             settings::autostart,
             settings::autostart_set,
             settings::quit,
+            update::update,
+            update::update_open,
             sound::click,
             store::ink,
             store::ink_set,
@@ -331,6 +350,8 @@ pub fn run() {
             kdeconnect::phone_ring,
             kdeconnect::phone_send_file,
             kdeconnect::phone_share_clipboard,
+            kdeconnect::phone_screenshot,
+            kdeconnect::phone_got,
             claude::chat,
             claude::chat_send,
             claude::chat_answer,
@@ -346,6 +367,7 @@ pub fn run() {
             place_bar(&handle);
             *GUARD.lock().unwrap() = Some(TaskbarGuard::new(Win32Taskbar));
             taskbar::keep_hidden();
+            guard::start();
             tray_host::start(&handle);
             window_list::watch(&handle);
             audio::init(&handle);
@@ -373,6 +395,7 @@ pub fn run() {
                             DEVICE_NOTIFY_WINDOW_HANDLE,
                         );
                     }
+                    let _ = unsafe { AddClipboardFormatListener(hwnd) };
                     // Windows releases it when the bar's window goes
                     settings::register(hwnd, settings::load().shortcut);
                 }
@@ -381,6 +404,10 @@ pub fn run() {
                     WindowEvent::ScaleFactorChanged { .. } => place_bar(&h),
                     // closing the bar (Alt+F4) quits the whole app, so the taskbar comes back
                     WindowEvent::CloseRequested { .. } => h.exit(0),
+                    WindowEvent::DragDrop(DragDropEvent::Enter { .. }) => kdeconnect::hovered(&h),
+                    WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                        kdeconnect::dropped(&h, paths.clone())
+                    }
                     _ => {}
                 });
             }

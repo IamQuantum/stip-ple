@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onPhone, phone, phoneRing, phoneSeen, phoneSendFile, phoneShareClipboard, type PhoneState } from '../lib/ipc';
+  import { onPhone, phone, phoneGot, phoneRing, phoneScreenshot, phoneSeen, phoneSendFile, phoneShareClipboard, type PhoneState } from '../lib/ipc';
   import { dotRow, dotsForPercent } from '../lib/dots';
   import { whileVisible } from '../lib/visible';
 
   const ACTIONS: [string, () => Promise<void>][] = [
     ['Ring my phone', phoneRing],
+    ['Screenshot to phone', phoneScreenshot],
     ['Send a file', phoneSendFile],
     ['Share clipboard', phoneShareClipboard],
   ];
@@ -93,11 +94,32 @@
     {/each}
     <p class="told" role="status">{message}</p>
   </section>
+
+  <section class="tile card got" aria-label="From your phone">
+    <span class="label">FROM YOUR PHONE</span>
+    {#if now.got.length}
+      <ul>
+        {#each now.got as g (g.id)}
+          <li>
+            <span class="mono tag">{g.kind === 'clip' ? 'TEXT' : g.kind === 'picture' ? 'PICTURE' : 'FILE'}</span>
+            <span class="text" title={g.name}>{g.name}</span>
+            <span class="mono">{g.time}</span>
+            <button aria-label={`Copy ${g.name}`} onclick={() => run(g.name, () => phoneGot(g.id, 'copy'))}>Copy</button>
+            {#if g.kind === 'picture' || g.kind === 'text'}<button aria-label={`Open ${g.name}`} onclick={() => run(g.name, () => phoneGot(g.id, 'open'))}>Open</button>{/if}
+            {#if g.kind !== 'clip'}<button aria-label={`Show ${g.name} in its folder`} onclick={() => run(g.name, () => phoneGot(g.id, 'folder'))}>Folder</button>{/if}
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <span class="status none">What you send from KDE Connect on your phone lands here: a shared screenshot or file, or text with Send clipboard. To send files, drop them on the bar.</span>
+    {/if}
+    {#if now.link === 'on' && !now.sync}<span class="status none">What you copy here isn't sent to your phone by itself: clipboard sharing is off in KDE Connect.</span>{/if}
+  </section>
 {/if}
 
 <style>
   .card {
-    min-height: 300px;
+    min-height: 270px;
     padding: 22px;
     display: flex;
     flex-direction: column;
@@ -105,6 +127,25 @@
   }
   .list {
     grid-column: span 2;
+  }
+  .got {
+    grid-column: 1 / -1;
+    min-height: 0;
+    padding: 16px 22px;
+  }
+  .got li {
+    padding: 4px 0;
+  }
+  .tag {
+    width: 56px;
+  }
+  .got ul button {
+    height: 28px;
+    padding: 0 14px;
+    border: 1px solid var(--ink-border);
+    background: none;
+    color: var(--ink-text);
+    font-size: 12px;
   }
   .level {
     font-weight: 900;
@@ -175,9 +216,9 @@
     text-overflow: ellipsis;
   }
   button {
-    height: 44px;
+    height: 40px;
     border: 1px solid var(--ink-border);
-    border-radius: 22px;
+    border-radius: 20px;
     background: none;
     color: var(--ink-text);
     font: 500 13px 'Inter', sans-serif;

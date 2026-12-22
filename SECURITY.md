@@ -20,4 +20,4 @@ The Claude tab runs your own Claude Code with your rights. It starts in an empty
 
 - The installer is not signed. GitHub shows its SHA-256 next to the download.
 - Notes, to-dos and settings are in an unencrypted database in `%APPDATA%\stip-ple`.
-- If stip·ple is ended by force, the Windows taskbar can stay hidden until you run `stip-ple --restore-taskbar`.
+- Files your phone shares are saved by KDE Connect. stip·ple never opens one by itself, and offers to open only pictures, text and PDF.

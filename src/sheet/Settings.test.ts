@@ -15,7 +15,7 @@ const answers: Record<string, unknown> = {
   note: '',
   autostart: true,
   autostart_set: false,
-  phone: { link: 'off', name: '', battery: null, alerts: [], unread: [] },
+  phone: { link: 'off', name: '', battery: null, alerts: [], unread: [], got: [], sync: true },
   chat: { turns: [], busy: false, asks: [], problem: null, earlier: false },
 };
 let refuse = '';

@@ -9,5 +9,8 @@ fn main() {
         Win32Taskbar.set_visible(true);
         return;
     }
+    if stip_ple_lib::guard::ran(&std::env::args().collect::<Vec<_>>()) {
+        return;
+    }
     stip_ple_lib::run()
 }

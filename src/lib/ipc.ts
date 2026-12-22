@@ -160,16 +160,26 @@ export type PhoneState = {
   alerts: { id: string; app: string; text: string; time: string | null }[];
   /** Apps with something new since the Phone tab was last open, newest first. */
   unread: string[];
+  /** The newest three things from the phone, newest first; `clip` is text from its clipboard. */
+  got: { id: number; name: string; kind: 'picture' | 'text' | 'other' | 'clip'; time: string }[];
+  /** KDE Connect sends what is copied on the PC to the phone by itself. */
+  sync: boolean;
 };
 export const phone = (): Promise<PhoneState> => invoke('phone');
 export const onPhone = (cb: (s: PhoneState) => void) => listen<PhoneState>('phone', (e) => cb(e.payload));
 /** Something new from one of the apps shown, or a call. */
 export const onPhoneAlert = (cb: (app: string) => void) => listen<{ app: string }>('phone-alert', (e) => cb(e.payload.app));
+/** A few words for the pill about something on its way. */
+export const onPhoneTold = (cb: (words: string) => void) => listen<string>('phone-told', (e) => cb(e.payload));
 export const phoneSeen = (): Promise<void> => invoke('phone_seen');
 /** These reject with a short reason. */
 export const phoneRing = (): Promise<void> => invoke('phone_ring');
 export const phoneSendFile = (): Promise<void> => invoke('phone_send_file');
 export const phoneShareClipboard = (): Promise<void> => invoke('phone_share_clipboard');
+/** Closes the Sheet, starts the area picker and sends the picture. */
+export const phoneScreenshot = (): Promise<void> => invoke('phone_screenshot');
+/** `open` is refused for kind 'other'; a `clip` can only be copied. */
+export const phoneGot = (id: number, act: 'copy' | 'open' | 'folder'): Promise<void> => invoke('phone_got', { id, act });
 
 /** Something Claude wants to do; `detail` is all of it. */
 export type Ask = { id: string; title: string; detail: string };
@@ -182,6 +192,11 @@ export type ChatState = {
   /** The next message goes on with an earlier conversation. */
   earlier: boolean;
 };
+/** The newer version that is out, or null. Asks GitHub at most once a day. */
+export const update = (): Promise<string | null> => invoke('update');
+/** Its page in the browser. */
+export const updateOpen = (): Promise<void> => invoke('update_open');
+
 export const SIGN_IN = 'Sign in to Claude Code first';
 export const chat = (): Promise<ChatState> => invoke('chat');
 /** Sent while the Sheet can be seen; ask `chat` when it opens. */
@@ -237,6 +252,8 @@ export type Settings = {
   soundPulses: boolean;
   soundToggles: boolean;
   shortcut: Shortcut;
+  updates: boolean;
+  phonePictures: boolean;
 };
 export const getSettings = (): Promise<Settings> => invoke('settings');
 /** Kept, and told to both windows. Rejects with the reason when the shortcut is taken. */

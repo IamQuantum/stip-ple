@@ -24,6 +24,11 @@ fn claim(name: &str, wait_ms: u32) -> bool {
     got == WAIT_OBJECT_0 || got == WAIT_ABANDONED
 }
 
+/// Whether no copy of the app runs now.
+pub fn free() -> bool {
+    claim(NAME, 0)
+}
+
 pub fn only_one() -> bool {
     claim(NAME, WAIT_MS)
 }

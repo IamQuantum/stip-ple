@@ -167,3 +167,12 @@ test('Home leaves the music, like Back', async () => {
   await fireEvent.click(screen.getByRole('tab', { name: 'Home' }));
   expect(screen.getByTestId('clock-tile')).toBeInTheDocument();
 });
+
+test('a newer version is offered, and opens its page', async () => {
+  answers.update = '1.2.0';
+  render(Sheet);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole('button', { name: '1.2.0 IS OUT' }));
+  expect(invoke).toHaveBeenCalledWith('update_open');
+  answers.update = null;
+});

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, toggleSeek, type ChatState, type Listed, type TabId } from '../lib/ipc';
+  import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, toggleSeek, update, updateOpen, type ChatState, type Listed, type TabId } from '../lib/ipc';
   import InkPicker from './InkPicker.svelte';
   import Settings from './Settings.svelte';
   import { prefs } from '../lib/settings.svelte';
@@ -43,6 +43,7 @@
 
   let talk = $state<ChatState | null>(null);
   let question = $state('');
+  let newer = $state<string | null>(null);
   $effect(() => {
     const off = onChat((s) => (talk = s));
     return () => off.then((f) => f());
@@ -54,6 +55,13 @@
         // a question that came while the Sheet was closed
         if (s?.asks.length) [tab, music, list, settings] = ['claude', false, null, false];
       });
+      return () => {};
+    }),
+  );
+  $effect(() =>
+    whileVisible(() => {
+      void prefs.updates; // turned off: the button goes
+      update().then((v) => (newer = v));
       return () => {};
     }),
   );
@@ -100,6 +108,7 @@
           </button>
         {/each}
       </div>
+      {#if newer}<button class="newer" title="Open the download page" onclick={updateOpen}>{newer} IS OUT</button>{/if}
       <button class="gear" aria-label="Settings" aria-pressed={settings} title="Settings" onclick={() => ((settings = !settings), (list = null))}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" />
@@ -183,6 +192,23 @@
   .tabs button.sel {
     background: var(--ink-text);
     color: var(--ink-card);
+  }
+  .newer {
+    height: 32px;
+    margin-left: auto;
+    padding: 0 14px;
+    border: 1px solid var(--ink-accent);
+    border-radius: 16px;
+    background: none;
+    color: var(--ink-text);
+    font: 11px 'Space Mono', monospace;
+    cursor: pointer;
+  }
+  .newer + .gear {
+    margin-left: 8px;
+  }
+  .newer:focus-visible {
+    outline: 2px solid var(--ink-accent);
   }
   .gear {
     display: grid;

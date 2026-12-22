@@ -42,6 +42,9 @@ pub struct Settings {
     pub sound_pulses: bool,
     pub sound_toggles: bool,
     pub shortcut: Shortcut,
+    pub updates: bool,
+    /// Pictures from the phone go on the clipboard.
+    pub phone_pictures: bool,
 }
 
 impl Default for Settings {
@@ -61,6 +64,8 @@ impl Default for Settings {
             sound_pulses: true,
             sound_toggles: true,
             shortcut: Shortcut::AltSpace,
+            updates: true,
+            phone_pictures: true,
         }
     }
 }

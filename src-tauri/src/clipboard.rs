@@ -93,7 +93,7 @@ pub fn clipboard_settings() {
 }
 
 /// Presses the keys together, as Windows' own shortcuts expect.
-fn press(keys: &[VIRTUAL_KEY]) {
+pub(crate) fn press(keys: &[VIRTUAL_KEY]) {
     let key = |k: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {

@@ -21,7 +21,7 @@ const BLUR_GRACE: Duration = Duration::from_millis(300);
 
 #[derive(Default)]
 pub struct SheetState {
-    /// The bar rect Windows granted and the primary monitor's scale.
+    /// The bar rect Windows granted, and the Sheet's scale: the monitor's, less on a small screen.
     pub bar: Mutex<Option<(Rect, f64)>>,
     /// When the window last hid because it lost focus, and what it showed then.
     blur_hidden_at: Mutex<Option<(Instant, Mode)>>,

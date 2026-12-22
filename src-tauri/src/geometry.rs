@@ -45,6 +45,15 @@ pub fn bar_rect(m: &Monitor) -> Rect {
     }
 }
 
+/// How much smaller the Sheet, Seek and the flyout are drawn so that they fit under the bar:
+/// a 1080p laptop at 150% has only 720 units of height.
+pub fn fit(m: &Monitor) -> f64 {
+    let (w, h) = (m.rect.width() as f64, m.rect.height() as f64);
+    let wide = w / m.scale / (SHEET_WIDTH_DIP + 2.0 * SHEET_GAP_DIP);
+    let high = (h / m.scale - BAR_HEIGHT_DIP) / (SHEET_HEIGHT_DIP + 2.0 * SHEET_GAP_DIP);
+    wide.min(high).min(1.0)
+}
+
 pub fn sheet_rect(bar: &Rect, scale: f64) -> Rect {
     let width = px(SHEET_WIDTH_DIP, scale);
     let left = bar.left + (bar.width() - width) / 2;
@@ -72,14 +81,15 @@ pub fn tray_rect(bar: &Rect, scale: f64, count: usize) -> Rect {
 
 /// Seek: centred, a quarter down the screen. The window is as tall as a full list of results.
 pub fn seek_rect(m: &Monitor) -> Rect {
-    let width = px(720.0, m.scale);
+    let scale = m.scale * fit(m);
+    let width = px(720.0, scale);
     let left = m.rect.left + (m.rect.width() - width) / 2;
     let top = m.rect.top + m.rect.height() / 4;
     Rect {
         left,
         top,
         right: left + width,
-        bottom: top + px(560.0, m.scale),
+        bottom: top + px(560.0, scale),
     }
 }
 
@@ -102,6 +112,38 @@ mod tests {
         });
         assert_eq!((r.left, r.right), (740, 1820));
         assert_eq!((r.top, r.bottom), (400, 1240));
+    }
+
+    #[test]
+    fn everything_fits_common_screens() {
+        let screens = [
+            (1280, 720, 1.0),
+            (1366, 768, 1.0),
+            (1366, 768, 1.25),
+            (1920, 1080, 1.0),
+            (1920, 1080, 1.5),
+            (1920, 1080, 1.75),
+            (1920, 1200, 1.5),
+            (2560, 1440, 2.0),
+            (2560, 1600, 1.5),
+            (3440, 1440, 1.0),
+            (3840, 2160, 3.0),
+            (1080, 1920, 1.25),
+        ];
+        for (w, h, scale) in screens {
+            let m = mon(0, w, h, scale, true);
+            let fit = fit(&m);
+            assert!((0.5..=1.0).contains(&fit), "{w} {h} {scale}: {fit}");
+            for r in [sheet_rect(&bar_rect(&m), scale * fit), seek_rect(&m)] {
+                assert!(
+                    r.left >= 0 && r.right <= w && r.bottom <= h,
+                    "{w} {h} {scale}"
+                );
+            }
+        }
+        // where there is room, nothing changes
+        assert_eq!(fit(&mon(0, 2560, 1600, 1.5, true)), 1.0);
+        assert_eq!(fit(&mon(0, 1920, 1080, 1.25, true)), 1.0);
     }
 
     #[test]

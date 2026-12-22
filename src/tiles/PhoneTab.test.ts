@@ -17,6 +17,8 @@ const ON: PhoneState = {
     { id: '2', app: 'GMAIL', text: 'AWS: practice test', time: null },
   ],
   unread: ['CALL'],
+  got: [],
+  sync: true,
 };
 let state: PhoneState;
 let answers: Record<string, () => Promise<unknown>>;
@@ -103,4 +105,41 @@ test('the other buttons send a file and the clipboard', async () => {
   await vi.advanceTimersByTimeAsync(0);
   await fireEvent.click(screen.getByRole('button', { name: 'Share clipboard' }));
   expect([calls('phone_send_file'), calls('phone_share_clipboard')]).toEqual([1, 1]);
+});
+
+test('files from the phone can be copied, and only safe ones opened', async () => {
+  state = {
+    ...ON,
+    got: [
+      { id: 2, name: 'shot.png', kind: 'picture', time: '10:41' },
+      { id: 1, name: 'setup.exe', kind: 'other', time: '10:40' },
+    ],
+  };
+  await show();
+  await fireEvent.click(screen.getByRole('button', { name: 'Copy shot.png' }));
+  expect(invoke).toHaveBeenCalledWith('phone_got', { id: 2, act: 'copy' });
+  expect(screen.getByRole('button', { name: 'Open shot.png' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Open setup.exe' })).toBeNull();
+  answers.phone_got = () => Promise.reject('It is no longer there');
+  await fireEvent.click(screen.getByRole('button', { name: 'Show setup.exe in its folder' }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByRole('status')).toHaveTextContent('It is no longer there');
+});
+
+test('text from the phone clipboard is listed and can be copied again', async () => {
+  state = { ...ON, got: [{ id: 3, name: 'see you at 8', kind: 'clip', time: '10:42' }] };
+  await show();
+  expect(screen.getByText('TEXT')).toBeInTheDocument();
+  await fireEvent.click(screen.getByRole('button', { name: 'Copy see you at 8' }));
+  expect(invoke).toHaveBeenCalledWith('phone_got', { id: 3, act: 'copy' });
+  expect(screen.queryByRole('button', { name: 'Open see you at 8' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Show see you at 8 in its folder' })).toBeNull();
+});
+
+test('says so when KDE Connect does not share the clipboard', async () => {
+  await show();
+  expect(screen.queryByText(/clipboard sharing is off/)).toBeNull();
+  emit({ ...ON, sync: false });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText(/clipboard sharing is off/)).toBeInTheDocument();
 });
