@@ -17,10 +17,13 @@ Release build, Sheet closed, 60 seconds idle, then a 30-second CPU sample. Memor
 | 2026-12-20 | Milestone 3 (tray host, Background apps flyout in the Sheet window) | 7 | 122 MB | 393 MB | 0.11 s |
 | 2026-12-21 | Milestone 6 (music player), nothing played | 7 | 123 MB | 403 MB | 0.08 s |
 | 2026-12-21 | Milestone 6, a song playing, Sheet closed | 7 | 163 MB | 496 MB | 0.39 s |
+| 2026-12-21 | Milestone 4 (Seek), after using and closing it | 7 | 145 MB | 481 MB | 0.06 s |
 
 Machine: ASUS ROG Strix G16, Windows 11 26H2 (26300), 2560×1600 at 150%.
 
 CPU meets the target. Milestone 2 added 8 MB private (not broken down yet) and about 0.1 s of CPU per 30 s; the window-dot hooks wake on every focus change, and the machine was in use during the sample. Nothing polls while the Sheet is closed. Memory is over it: about 119 MB private after the flags. The bar and the Sheet are two WebView2 windows, and WebView2's browser, GPU and utility processes cost most of it.
+
+Seek misses its goal of staying within 5 MB of 123 MB: after it has been used, about 10 MB more stays in `stip-ple.exe` (Windows' shell code, loaded to list apps and draw icons) and the rest in WebView2. It levels off and does not grow with more searches. From the key press to a field that takes typing: usually 20 to 100 ms, 160 ms at most in 13 tries.
 
 ## Ideas not tried yet
 

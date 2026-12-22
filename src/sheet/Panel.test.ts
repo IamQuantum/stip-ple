@@ -32,3 +32,26 @@ test('shows the Sheet, and the Background apps flyout when asked', async () => {
   await settle();
   expect(screen.getByRole('tablist')).toBeInTheDocument();
 });
+
+test('shows Seek when asked', async () => {
+  render(Panel);
+  await settle();
+  handlers.get('panel-mode')!({ payload: 'seek' });
+  await settle();
+  expect(screen.getByRole('combobox')).toHaveFocus();
+});
+
+test('says it is ready only once the new view is drawn', async () => {
+  await new Promise((r) => setTimeout(r, 60)); // frames the earlier tests asked for
+  vi.mocked(invoke).mockClear();
+  const shown: boolean[] = [];
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === 'panel_ready') shown.push(!!screen.queryByRole('combobox'));
+    return answers[cmd] ?? null;
+  });
+  render(Panel);
+  await settle();
+  handlers.get('panel-mode')!({ payload: 'seek' });
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('panel_ready', { mode: 'seek' }));
+  expect(shown).toEqual([true]);
+});

@@ -69,9 +69,39 @@ pub fn tray_rect(bar: &Rect, scale: f64, count: usize) -> Rect {
     }
 }
 
+/// Seek: centred, a quarter down the screen. The window is as tall as a full list of results.
+pub fn seek_rect(m: &Monitor) -> Rect {
+    let width = px(720.0, m.scale);
+    let left = m.rect.left + (m.rect.width() - width) / 2;
+    let top = m.rect.top + m.rect.height() / 4;
+    Rect {
+        left,
+        top,
+        right: left + width,
+        bottom: top + px(560.0, m.scale),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seek_rect_is_centred() {
+        let rect = Rect {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1600,
+        };
+        let r = seek_rect(&Monitor {
+            rect,
+            primary: true,
+            scale: 1.5,
+        });
+        assert_eq!((r.left, r.right), (740, 1820));
+        assert_eq!((r.top, r.bottom), (400, 1240));
+    }
 
     #[test]
     fn tray_rect_sits_under_the_right_edge() {

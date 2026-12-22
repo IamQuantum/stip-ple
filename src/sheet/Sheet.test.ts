@@ -93,3 +93,9 @@ test('the search field keeps its keys once something is typed', async () => {
   await fireEvent.keyDown(field, { key: 'ArrowRight', ctrlKey: true });
   expect(media()).toEqual(['media_toggle']);
 });
+
+test('the Seek button opens Seek', async () => {
+  render(Sheet);
+  await fireEvent.click(screen.getByRole('button', { name: 'Search (Alt + Space)' }));
+  expect(invoke).toHaveBeenCalledWith('toggle_seek');
+});

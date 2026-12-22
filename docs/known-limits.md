@@ -22,9 +22,19 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 ## Music
 
 - Songs come from YouTube Music through yt-dlp. YouTube's terms do not allow this kind of access, and it can stop working whenever YouTube changes something. stip·ple then updates yt-dlp (at most once a day) and tries again.
-- The first song takes about 3 to 6 seconds to start, and the very first one longer, because yt-dlp (24 MB) is downloaded then. Songs after it are loaded ahead and follow without a gap.
+- The first song usually takes 5 to 10 seconds to start, sometimes up to 20 (about one link in four from YouTube is bad and has to be replaced), and the very first one longer, because yt-dlp (24 MB) is downloaded then. The next two songs are fetched ahead, so they follow without a gap and Next is instant.
+- Each song is fetched whole (3 to 10 MB) into `%LOCALAPPDATA%\stip-ple\songs` and deleted once it is no longer near the current one, so very long mixes take a while to start.
+- On a lost connection the player waits and tries again for about four minutes, then stops. It skips only songs YouTube refuses.
 - Songs with an age limit, or not available in your country, are skipped with a message.
 - The queue is not kept when stip·ple restarts, and nothing plays by itself after the last song.
 - While our own queue has a song, the Dot and the Now playing tile show that song, even when another app is playing.
 - Closing the Background apps flyout does not give the keyboard back to the last app, because that would close the menu an app has just opened.
 - "Liked songs" is YouTube Music's own list (`LM`). Google does not document that its API serves it, so it could stop working one day.
+
+## Seek
+
+- Files are found by name only, not by what is in them, and only in Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive. Hidden files, folders starting with a dot, and tool folders (`node_modules`, `site-packages`, `target`, `venv`, `dist`, `build`) are left out.
+- At most 300,000 files and folders are listed.
+- The list is read each time Seek opens, so a file made while it is open shows up the next time.
+- Alt + Space no longer opens the window menu (move, size, close) of other apps. If another program already holds Alt + Space, Seek opens only from the label on Home.
+- Seek does nothing while a fullscreen app hides the bar.

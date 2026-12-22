@@ -50,8 +50,10 @@ export const trayClick = (id: string, button: TrayButton): Promise<void> => invo
 export const toggleTray = (): Promise<void> => invoke('toggle_tray');
 export const hideTray = (): Promise<void> => invoke('hide_tray');
 export const onTrayOpen = (cb: (open: boolean) => void) => listen<boolean>('tray-open', (e) => cb(e.payload));
-/** What the Sheet's window shows: the Sheet itself, or the Background apps flyout. */
-export type PanelMode = 'sheet' | 'tray';
+/** What the Sheet's window shows: the Sheet itself, the Background apps flyout, or Seek. */
+export type PanelMode = 'sheet' | 'tray' | 'seek';
+/** The view for `mode` is on the page: the window may be seen now. */
+export const panelReady = (mode: PanelMode): Promise<void> => invoke('panel_ready', { mode });
 export const onPanelMode = (cb: (m: PanelMode) => void) => listen<PanelMode>('panel-mode', (e) => cb(e.payload));
 
 /** The song on right now, from our player or another app; `own` marks ours. */
@@ -102,3 +104,13 @@ export const googleSignIn = (): Promise<void> => invoke('google_sign_in');
 export const googleSignOut = (): Promise<void> => invoke('google_sign_out');
 export const getPlaylists = (): Promise<Playlist[]> => invoke('playlists');
 export const playlistSongs = (id: string): Promise<Song[]> => invoke('playlist_songs', { id });
+
+/** One search result; `target` is what `seekOpen` and `seekIcon` take. */
+export type Hit = { kind: 'app' | 'setting' | 'folder' | 'file'; name: string; detail: string; target: string };
+export const seek = (query: string): Promise<Hit[]> => invoke('seek', { query });
+/** Opens the result and closes Seek; rejects with the reason when it can't. */
+export const seekOpen = (target: string): Promise<void> => invoke('seek_open', { target });
+export const seekIcon = (target: string): Promise<string | null> => invoke('seek_icon', { target });
+export const toggleSeek = (): Promise<void> => invoke('toggle_seek');
+/** The list has more in it than before: ask again. */
+export const onSeekReady = (cb: () => void) => listen('seek-ready', cb);

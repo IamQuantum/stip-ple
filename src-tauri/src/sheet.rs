@@ -1,14 +1,17 @@
-//! The Sheet window: shown under the Dot, hidden on Esc or when it loses focus.
+//! The Sheet window: shown under the Dot, hidden on Esc or when it loses focus. It also shows
+//! the Background apps flyout and Seek (a second WebView costs about 24 MB).
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
 };
 
 use crate::geometry::{self, Rect};
-use crate::window_list;
+use crate::{seek, window_list};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 /// Clicking the Dot while the Sheet is open first blurs the Sheet (hiding it), then toggles.
@@ -19,58 +22,125 @@ const BLUR_GRACE: Duration = Duration::from_millis(300);
 pub struct SheetState {
     /// The bar rect Windows granted and the primary monitor's scale.
     pub bar: Mutex<Option<(Rect, f64)>>,
-    /// When the window last hid because it lost focus, and whether it showed the flyout then.
-    blur_hidden_at: Mutex<Option<(Instant, bool)>>,
+    /// When the window last hid because it lost focus, and what it showed then.
+    blur_hidden_at: Mutex<Option<(Instant, Mode)>>,
 }
 
 pub fn should_open(visible: bool, since_blur_hide: Option<Duration>) -> bool {
     !visible && since_blur_hide.is_none_or(|d| d > BLUR_GRACE)
 }
 
-/// Whether the window currently shows the Background apps flyout instead of the Sheet
-/// (one window serves both: a second WebView costs about 24 MB).
-static TRAY_MODE: AtomicBool = AtomicBool::new(false);
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "kebab-case")]
+pub enum Mode {
+    Sheet,
+    Tray,
+    Seek,
+}
+
+static MODE: Mutex<Mode> = Mutex::new(Mode::Sheet);
 
 pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("sheet")
 }
 
-pub fn tray_mode() -> bool {
-    TRAY_MODE.load(Ordering::SeqCst)
+pub fn mode() -> Mode {
+    *MODE.lock().unwrap()
 }
 
 /// Switches what the window shows and tells the bar whether the flyout is open.
-pub fn set_mode(app: &AppHandle, tray: bool) {
-    TRAY_MODE.store(tray, Ordering::SeqCst);
-    let _ = app.emit("panel-mode", if tray { "tray" } else { "sheet" });
-    let _ = app.emit("tray-open", tray);
+pub fn set_mode(app: &AppHandle, mode: Mode) {
+    *MODE.lock().unwrap() = mode;
+    if mode != Mode::Seek {
+        seek::unload();
+    }
+    let _ = app.emit("panel-mode", mode);
+    let _ = app.emit("tray-open", mode == Mode::Tray);
 }
 
-/// How long ago the window hid because it lost focus while showing `tray` (the flyout) or the
-/// Sheet. Closing one by clicking the other's button must still open the other.
-pub fn since_blur_hide(app: &AppHandle, tray: bool) -> Option<Duration> {
+/// Hides the window from view while Windows still treats it as open, so the page can draw.
+fn cloak(w: &WebviewWindow, on: bool) {
+    if let Ok(h) = w.hwnd() {
+        let on = windows::core::BOOL::from(on);
+        let _ = unsafe { DwmSetWindowAttribute(h, DWMWA_CLOAK, (&raw const on).cast(), 4) };
+    }
+}
+
+/// Counts openings, so that an old timer does not reveal a newer one too early.
+static OPENING: AtomicU64 = AtomicU64::new(0);
+
+/// Opens the window there as `mode` and gives it the keyboard. It stays out of sight until the
+/// page has drawn (`panel_ready`): before that it still holds the picture of what it showed last.
+pub fn open_as(app: &AppHandle, w: &WebviewWindow, mode: Mode, r: Rect) {
+    let mine = OPENING.fetch_add(1, Ordering::SeqCst) + 1;
+    cloak(w, true);
+    let _ = w.set_size(PhysicalSize::new(r.width() as u32, r.height() as u32));
+    let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
+    // after the resize, or the page draws the new view at the old size
+    set_mode(app, mode);
+    let _ = w.show();
+    // the bar never holds focus, so a plain focus request can be refused
+    if let Ok(h) = w.hwnd() {
+        window_list::force_foreground(h);
+    }
+    // a page that is stuck must not leave an invisible window with the keyboard
+    let w = w.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        if OPENING.load(Ordering::SeqCst) == mine {
+            cloak(&w, false);
+        }
+    });
+}
+
+#[tauri::command]
+pub fn panel_ready(app: AppHandle, mode: Mode) {
+    if let Some(w) = window(&app).filter(|_| mode == self::mode()) {
+        cloak(&w, false);
+    }
+}
+
+/// How long ago the window hid because it lost focus while showing `mode`.
+/// Closing one by clicking the other's button must still open the other.
+pub fn since_blur_hide(app: &AppHandle, mode: Mode) -> Option<Duration> {
     app.state::<SheetState>()
         .blur_hidden_at
         .lock()
         .unwrap()
-        .filter(|(_, was_tray)| *was_tray == tray)
+        .filter(|(_, was)| *was == mode)
         .map(|(t, _)| t.elapsed())
 }
 
 pub fn hide(app: &AppHandle, w: &WebviewWindow) {
     let focused = window_list::is_ours(unsafe { GetForegroundWindow() });
     let _ = w.hide();
-    if tray_mode() {
-        let _ = app.emit("tray-open", false);
-    } else if focused {
-        // left alone, Windows gives the focus to the bar and the next keys go nowhere
-        window_list::focus_last_app();
+    match mode() {
+        Mode::Tray => {
+            let _ = app.emit("tray-open", false);
+        }
+        shown => {
+            if shown == Mode::Seek {
+                set_mode(app, Mode::Sheet); // drops the list and what was typed
+            }
+            if focused {
+                // left alone, Windows gives the focus to the bar and the next keys go nowhere
+                window_list::focus_last_app();
+            }
+        }
+    }
+}
+
+/// Seek has opened something: that window keeps the keyboard.
+pub fn hide_after_opening(app: &AppHandle) {
+    if let Some(w) = window(app) {
+        let _ = w.hide();
+        set_mode(app, Mode::Sheet);
     }
 }
 
 pub fn place(app: &AppHandle) {
-    if tray_mode() {
-        return; // the flyout is placed by tray_window
+    if mode() != Mode::Sheet {
+        return; // the others are placed when they open
     }
     let (Some(w), Some((bar, scale))) =
         (window(app), *app.state::<SheetState>().bar.lock().unwrap())
@@ -86,14 +156,12 @@ pub fn place(app: &AppHandle) {
 pub fn toggle_sheet(app: AppHandle) {
     let Some(w) = window(&app) else { return };
     let visible = w.is_visible().unwrap_or(false);
-    // open on the flyout: switch straight to the Sheet
-    if (visible && tray_mode()) || should_open(visible, since_blur_hide(&app, false)) {
-        set_mode(&app, false);
-        place(&app);
-        let _ = w.show();
-        // the bar never holds focus, so a plain focus request can be refused
-        if let Ok(h) = w.hwnd() {
-            window_list::force_foreground(h);
+    // open on something else: switch straight to the Sheet
+    if (visible && mode() != Mode::Sheet)
+        || should_open(visible, since_blur_hide(&app, Mode::Sheet))
+    {
+        if let Some((bar, scale)) = *app.state::<SheetState>().bar.lock().unwrap() {
+            open_as(&app, &w, Mode::Sheet, geometry::sheet_rect(&bar, scale));
         }
     } else {
         hide(&app, &w);
@@ -117,7 +185,7 @@ pub fn hide_on_blur(app: &AppHandle) {
             && w.is_visible().unwrap_or(false)
         {
             *handle.state::<SheetState>().blur_hidden_at.lock().unwrap() =
-                Some((Instant::now(), tray_mode()));
+                Some((Instant::now(), mode()));
             hide(&handle, &w);
         }
     });
