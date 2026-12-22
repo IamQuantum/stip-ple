@@ -4,6 +4,7 @@
   "description": "Capability for the bar and Sheet windows",
   "windows": ["bar", "sheet"],
   "permissions": [
-    "core:default"
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

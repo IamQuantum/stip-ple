@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use windows::Security::Cryptography::Core::{HashAlgorithmNames, HashAlgorithmProvider};
+use windows::Security::Cryptography::Core::{
+    AsymmetricAlgorithmNames, AsymmetricKeyAlgorithmProvider, CryptographicEngine,
+    CryptographicPublicKeyBlobType, HashAlgorithmNames, HashAlgorithmProvider,
+};
 use windows::Security::Cryptography::CryptographicBuffer;
 use windows::Storage::Streams::DataReader;
 
@@ -40,11 +43,56 @@ pub fn sha256(bytes: &[u8]) -> windows::core::Result<Vec<u8>> {
     Ok(out)
 }
 
+/// yt-dlp's release key AC0CBBE6848D6A873464AF4E57CF65933B5A7581, as Windows reads keys.
+const KEY: &[u8] = include_bytes!("yt-dlp.key");
+
+/// Whether yt-dlp's developers signed this: a checksum alone comes from the same place as the
+/// program. Reads the one kind of OpenPGP signature they make (version 4, RSA, SHA-512).
+fn signed(data: &[u8], sig: &[u8]) -> bool {
+    let check = || -> Option<bool> {
+        let size =
+            |at: usize| Some(u16::from_be_bytes([*sig.get(at)?, *sig.get(at + 1)?]) as usize);
+        if sig.first() != Some(&0x89) || sig.get(3..7)? != [4, 0, 1, 10] {
+            return None;
+        }
+        // the signature covers the data, then its own first part and that part's length
+        let own = sig.get(3..9 + size(7)?)?;
+        let end = [&[4, 0xff][..], &(own.len() as u32).to_be_bytes()].concat();
+        let rest = 3 + own.len();
+        let number = sig.get(rest + 2 + size(rest)? + 2 + 2..)?;
+        let mut rsa = vec![0; 512usize.checked_sub(number.len())?];
+        rsa.extend(number);
+        let buffer = CryptographicBuffer::CreateFromByteArray;
+        let verify = || {
+            AsymmetricKeyAlgorithmProvider::OpenAlgorithm(
+                &AsymmetricAlgorithmNames::RsaSignPkcs1Sha512()?,
+            )?
+            .ImportPublicKeyWithBlobType(
+                &buffer(KEY)?,
+                CryptographicPublicKeyBlobType::BCryptPublicKey,
+            )
+            .and_then(|key| {
+                CryptographicEngine::VerifySignature(
+                    &key,
+                    &buffer(&[data, own, &end].concat())?,
+                    &buffer(&rsa)?,
+                )
+            })
+        };
+        verify().ok()
+    };
+    check().unwrap_or(false)
+}
+
+fn matches(exe: &[u8], sums: &str) -> bool {
+    let Ok(hash) = sha256(exe) else { return false };
+    let got: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    checksum_for(sums, EXE) == Some(got)
+}
+
 /// Writes the program only if it matches the release's checksum.
 fn install(exe: &[u8], sums: &str, to: &Path) -> Result<(), String> {
-    let hash = sha256(exe).map_err(|e| e.message())?;
-    let got: String = hash.iter().map(|b| format!("{b:02x}")).collect();
-    if checksum_for(sums, EXE) != Some(got) {
+    if !matches(exe, sums) {
         return Err("The yt-dlp download did not match its checksum".into());
     }
     let part = to.with_extension("part");
@@ -66,11 +114,24 @@ pub fn ensure() -> Result<PathBuf, String> {
     let _one = SETUP.lock().unwrap_or_else(|e| e.into_inner());
     if !to.exists() {
         std::fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
-        let sums = http::get(&format!("{RELEASE}/SHA2-256SUMS"), None)?;
-        let exe = http::get_within(&format!("{RELEASE}/{EXE}"), None, Duration::from_secs(180))?;
-        install(&exe, &String::from_utf8_lossy(&sums), &to)?;
+        download(&to)?;
     }
     Ok(to)
+}
+
+/// Gets the newest release, unless `to` is it already.
+fn download(to: &Path) -> Result<(), String> {
+    let sums = http::get(&format!("{RELEASE}/SHA2-256SUMS"), None)?;
+    let sig = http::get(&format!("{RELEASE}/SHA2-256SUMS.sig"), None)?;
+    if !signed(&sums, &sig) {
+        return Err("The yt-dlp download is not signed by its developers".into());
+    }
+    let sums = String::from_utf8_lossy(&sums);
+    if std::fs::read(to).is_ok_and(|now| matches(&now, &sums)) {
+        return Ok(());
+    }
+    let exe = http::get_within(&format!("{RELEASE}/{EXE}"), None, Duration::from_secs(180))?;
+    install(&exe, &sums, to)
 }
 
 /// Why a song did not come.
@@ -154,7 +215,8 @@ fn update(exe: &Path) -> bool {
     if fresh {
         return false;
     }
-    let done = run(exe, &["--ignore-config", "-U"], Duration::from_secs(120)).is_ok();
+    // not yt-dlp's own -U: that checks no signature
+    let done = download(exe).is_ok();
     if done {
         let _ = std::fs::write(&stamp, "");
     }
@@ -232,6 +294,22 @@ mod tests {
     }
 
     #[test]
+    fn only_yt_dlps_own_signature_counts() {
+        let sums = include_bytes!("../tests/fixtures/SHA2-256SUMS");
+        let sig = include_bytes!("../tests/fixtures/SHA2-256SUMS.sig");
+        assert!(signed(sums, sig));
+        let mut other = sums.to_vec();
+        other[0] ^= 1;
+        assert!(!signed(&other, sig));
+        let mut other = sig.to_vec();
+        *other.last_mut().unwrap() ^= 1;
+        assert!(!signed(sums, &other));
+        for cut in 0..sig.len() {
+            assert!(!signed(sums, &sig[..cut]));
+        }
+    }
+
+    #[test]
     fn only_a_matching_hash_is_installed() {
         let dir = std::env::temp_dir().join(format!("stip-ple-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -241,6 +319,21 @@ mod tests {
         let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         install(b"abc", &format!("{sha}  yt-dlp.exe"), &to).unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"abc");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    #[ignore = "downloads 24 MB"]
+    fn live_download_is_signed_and_runs() {
+        let dir = std::env::temp_dir().join(format!("stip-ple-live-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let to = dir.join(EXE);
+        std::fs::write(&to, "old").unwrap();
+        download(&to).unwrap();
+        let made = std::fs::metadata(&to).unwrap().modified().unwrap();
+        download(&to).unwrap(); // the newest already: left alone
+        assert_eq!(std::fs::metadata(&to).unwrap().modified().unwrap(), made);
+        assert!(run(&to, &["--version"], Duration::from_secs(60)).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
