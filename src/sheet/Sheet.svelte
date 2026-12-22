@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { hideSheet, mediaNext, mediaPrevious, mediaToggle, toggleSeek, type Listed, type TabId } from '../lib/ipc';
+  import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, toggleSeek, type ChatState, type Listed, type TabId } from '../lib/ipc';
   import { DEFAULT_INK } from '../lib/inks';
+  import { whileVisible } from '../lib/visible';
+  import ClaudeTile from '../tiles/ClaudeTile.svelte';
   import ClipboardTile from '../tiles/ClipboardTile.svelte';
   import ClockTile from '../tiles/ClockTile.svelte';
   import CalendarTile from '../tiles/CalendarTile.svelte';
@@ -28,6 +30,31 @@
   $effect(() => {
     if (list) [tab, music] = ['home', false];
   });
+
+  let talk = $state<ChatState | null>(null);
+  let question = $state('');
+  $effect(() => {
+    const off = onChat((s) => (talk = s));
+    return () => off.then((f) => f());
+  });
+  $effect(() =>
+    whileVisible(() => {
+      chat().then((s) => {
+        talk = s;
+        // a question that came while the Sheet was closed
+        if (s?.asks.length) [tab, music, list] = ['claude', false, null];
+      });
+      return () => {};
+    }),
+  );
+  const ask = (e: SubmitEvent) => {
+    e.preventDefault();
+    // while Claude answers, the next message can be typed but not sent
+    if (!question.trim() || talk?.busy) return;
+    chatSend(question);
+    question = '';
+    [tab, music, list] = ['claude', false, null];
+  };
 
   const onkeydown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -82,15 +109,15 @@
         <NoteTile />
         <ClipboardTile />
       {:else}
-        <PlaceholderTile title="Claude" span={4} tall />
+        <ClaudeTile {talk} />
       {/if}
     </div>
 
-    <section class="tile ask">
+    <form class="tile ask" onsubmit={ask}>
       <span class="dots star" aria-hidden="true">✳</span>
-      <input aria-label="Ask Claude" placeholder="Ask Claude…" disabled />
-      <button class="seek" aria-label="Search (Alt + Space)" onclick={toggleSeek}>ALT + SPACE · SEEK</button>
-    </section>
+      <input aria-label="Ask Claude" placeholder="Ask Claude…" autocomplete="off" bind:value={question} />
+      <button type="button" class="seek" aria-label="Search (Alt + Space)" onclick={toggleSeek}>ALT + SPACE · SEEK</button>
+    </form>
   </div>
 </div>
 
@@ -145,6 +172,9 @@
     align-items: center;
     gap: 14px;
   }
+  .ask:has(input:focus-visible) {
+    outline: 1px solid var(--ink-border);
+  }
   .star {
     font-weight: 900;
     font-size: 20px;
@@ -157,6 +187,7 @@
     border: none;
     color: var(--ink-text);
     font: 15px 'Inter', sans-serif;
+    outline: none;
   }
   .seek {
     border: none;

@@ -24,6 +24,11 @@
   <span class="live"></span>
   <span class="name">{pulse.app}</span>
 </span>
+{:else if pulse.kind === 'claude'}
+<span class="pulse">
+  <span class="live"></span>
+  <span class="name">{pulse.what === 'asks' ? 'CLAUDE ASKS' : 'CLAUDE IS DONE'}</span>
+</span>
 {:else}
 <span class="pulse" aria-label={label}>
   <span class="name">{short}</span>

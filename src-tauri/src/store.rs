@@ -63,20 +63,29 @@ fn remove(c: &Connection, id: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
-fn read_note(c: &Connection) -> rusqlite::Result<String> {
-    let found = c.query_row("SELECT value FROM kv WHERE key = 'note'", [], |r| r.get(0));
+fn read(c: &Connection, key: &str) -> rusqlite::Result<String> {
+    let found = c.query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0));
     match found {
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(String::new()),
         other => other,
     }
 }
 
-fn write_note(c: &Connection, text: &str) -> rusqlite::Result<()> {
+fn write(c: &Connection, key: &str, text: &str) -> rusqlite::Result<()> {
     c.execute(
-        "INSERT INTO kv(key, value) VALUES ('note', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1",
-        [text],
+        "INSERT INTO kv(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
+        [key, text],
     )?;
     Ok(())
+}
+
+/// The conversation Claude goes on with; empty for none. Only a convenience: failing is not told.
+pub fn session() -> String {
+    with(|c| read(c, "claude-session")).unwrap_or_default()
+}
+
+pub fn set_session(id: &str) {
+    let _ = with(|c| write(c, "claude-session", id));
 }
 
 /// Runs `work` on the file. The page only learns that it failed: the text stays out of errors.
@@ -108,12 +117,12 @@ pub async fn todo_remove(id: i64) -> Result<Vec<Todo>, String> {
 
 #[tauri::command]
 pub async fn note() -> Result<String, String> {
-    with(read_note)
+    with(|c| read(c, "note"))
 }
 
 #[tauri::command]
 pub async fn note_save(text: String) -> Result<(), String> {
-    with(|c| write_note(c, &text))
+    with(|c| write(c, "note", &text))
 }
 
 #[cfg(test)]
@@ -170,14 +179,16 @@ mod tests {
     fn the_note_is_replaced_not_added() {
         let p = temp("note");
         let c = open(&p).unwrap();
-        assert_eq!(read_note(&c).unwrap(), "");
-        write_note(&c, "one").unwrap();
-        write_note(&c, "two").unwrap();
-        assert_eq!(read_note(&c).unwrap(), "two");
+        assert_eq!(read(&c, "note").unwrap(), "");
+        write(&c, "note", "one").unwrap();
+        write(&c, "note", "two").unwrap();
+        assert_eq!(read(&c, "note").unwrap(), "two");
+        write(&c, "claude-session", "abc").unwrap();
+        assert_eq!(read(&c, "note").unwrap(), "two");
         let rows: i64 = c
             .query_row("SELECT count(*) FROM kv", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(rows, 1);
+        assert_eq!(rows, 2);
         drop(c);
         let _ = std::fs::remove_file(&p);
     }
@@ -188,9 +199,9 @@ mod tests {
         let c = open(&p).unwrap();
         let evil = "'); DROP TABLE todos;--";
         add(&c, evil).unwrap();
-        write_note(&c, evil).unwrap();
+        write(&c, "note", evil).unwrap();
         assert_eq!(texts(&c), [evil]);
-        assert_eq!(read_note(&c).unwrap(), evil);
+        assert_eq!(read(&c, "note").unwrap(), evil);
         drop(c);
         let _ = std::fs::remove_file(&p);
     }

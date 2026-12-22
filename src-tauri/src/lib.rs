@@ -1,6 +1,8 @@
 mod appbar;
 mod audio;
 mod brightness;
+mod chat;
+mod claude;
 mod clipboard;
 mod connections;
 mod geometry;
@@ -295,7 +297,13 @@ pub fn run() {
             kdeconnect::phone_seen,
             kdeconnect::phone_ring,
             kdeconnect::phone_send_file,
-            kdeconnect::phone_share_clipboard
+            kdeconnect::phone_share_clipboard,
+            claude::chat,
+            claude::chat_send,
+            claude::chat_answer,
+            claude::chat_stop,
+            claude::chat_new,
+            claude::chat_sign_in
         ])
         .setup(|app| {
             let handle = app.handle().clone();

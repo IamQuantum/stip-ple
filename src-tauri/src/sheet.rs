@@ -10,7 +10,7 @@ use tauri::{
 use crate::geometry::{self, Rect};
 use crate::{seek, window_list};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
@@ -39,6 +39,12 @@ pub enum Mode {
 }
 
 static MODE: Mutex<Mode> = Mutex::new(Mode::Sheet);
+static VISIBLE: AtomicBool = AtomicBool::new(false);
+
+/// The person can see the Sheet, not Seek or the tray flyout.
+pub fn showing() -> bool {
+    VISIBLE.load(Ordering::Relaxed) && mode() == Mode::Sheet
+}
 
 pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("sheet")
@@ -60,6 +66,7 @@ pub fn set_mode(app: &AppHandle, mode: Mode) {
 
 /// Tells the page whether it can be seen: hiding the window alone doesn't, and its timers go on.
 fn page_visible(w: &WebviewWindow, on: bool) {
+    VISIBLE.store(on, Ordering::Relaxed);
     let _ = w.with_webview(move |v| {
         let _ = unsafe { v.controller().SetIsVisible(on) };
     });
