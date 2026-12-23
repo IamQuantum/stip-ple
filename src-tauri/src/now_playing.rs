@@ -43,11 +43,12 @@ fn changed(old: &Option<NowPlaying>, new: &Option<NowPlaying>, elapsed: f64) -> 
             }
 }
 
-fn choose(
-    own: Option<NowPlaying>,
-    other: impl FnOnce() -> Option<NowPlaying>,
-) -> Option<NowPlaying> {
-    own.or_else(other)
+/// Ours, unless it is paused while another app plays.
+fn choose(own: Option<NowPlaying>, other: Option<NowPlaying>) -> Option<NowPlaying> {
+    match (own, other) {
+        (Some(own), Some(other)) if !own.playing && other.playing => Some(other),
+        (own, other) => own.or(other),
+    }
 }
 
 fn own() -> Option<NowPlaying> {
@@ -144,6 +145,14 @@ pub fn refresh() {
 
 fn follow(manager: &Manager) -> Option<Session> {
     let s = manager.GetCurrentSession().ok()?;
+    let exe = std::env::current_exe().ok()?;
+    let by = s.SourceAppUserModelId().ok()?.to_string();
+    if by
+        .to_lowercase()
+        .ends_with(&exe.file_name()?.to_str()?.to_lowercase())
+    {
+        return None; // our own player: its news comes from itself
+    }
     let _ = s.MediaPropertiesChanged(&TypedEventHandler::new(|_, _| {
         send(Msg::Song);
         Ok(())
@@ -171,13 +180,15 @@ fn work(app: &AppHandle, rx: Receiver<Msg>) {
     let mut song = None;
     while let Ok(first) = rx.recv() {
         let (mut new_session, mut new_song) = (false, false);
+        // the buttons are for the song that is shown
+        let ours = now_playing().is_some_and(|s| s.own);
         // a song change arrives as a burst of events: answer it once
         for msg in std::iter::once(first).chain(rx.try_iter()) {
             match msg {
                 Msg::Session => new_session = true,
                 Msg::Song => new_song = true,
                 Msg::State => {}
-                _ if own().is_some() => match msg {
+                _ if ours => match msg {
                     Msg::Toggle => player::player_toggle(app.clone()),
                     Msg::Next => player::player_next(app.clone()),
                     _ => player::player_previous(app.clone()),
@@ -200,10 +211,11 @@ fn work(app: &AppHandle, rx: Receiver<Msg>) {
         if new_session || new_song {
             song = session.as_ref().and_then(|s| about(s).ok());
         }
-        let now = choose(own(), || {
+        let theirs = || {
             let o = other(session.as_ref()?, song.as_ref()?).ok()?;
             (!o.title.is_empty()).then_some(o)
-        });
+        };
+        let now = choose(own(), theirs());
         let mut last = LAST.lock().unwrap();
         let news = match &*last {
             Some((old, at)) => changed(old, &now, at.elapsed().as_secs_f64()),
@@ -270,13 +282,16 @@ mod tests {
 
     #[test]
     fn our_player_wins_over_others() {
-        assert!(
-            choose(Some(song(true, 0.0)), || Some(song(false, 0.0)))
-                .unwrap()
-                .own
-        );
-        assert!(!choose(None, || Some(song(false, 0.0))).unwrap().own);
-        assert!(choose(None, || None).is_none());
+        let (ours, theirs) = (Some(song(true, 0.0)), Some(song(false, 0.0)));
+        let mut paused = ours.clone();
+        paused.as_mut().unwrap().playing = false;
+        let mut both = theirs.clone();
+        both.as_mut().unwrap().playing = false;
+        assert!(choose(ours, theirs.clone()).unwrap().own);
+        assert!(!choose(None, theirs.clone()).unwrap().own);
+        assert!(!choose(paused.clone(), theirs).unwrap().own);
+        assert!(choose(paused, both).unwrap().own);
+        assert!(choose(None, None).is_none());
     }
 
     #[test]

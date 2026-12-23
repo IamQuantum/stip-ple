@@ -27,8 +27,13 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Each song is fetched whole (3 to 10 MB) into `%LOCALAPPDATA%\stip-ple\songs` and deleted once it is no longer near the current one, so very long mixes take a while to start.
 - On a lost connection the player waits and tries again for about four minutes, then stops. It skips only songs YouTube refuses.
 - Songs with an age limit, or not available in your country, are skipped with a message.
-- The queue is not kept when stip·ple restarts, and nothing plays by itself after the last song.
-- While our own queue has a song, the Dot and the Now playing tile show that song, even when another app is playing.
+- YouTube limits a connection that asks for many songs in a short time. The player then stops and says so; it works again later, by itself. There is no way around the limit in stip·ple.
+- After a restart the queue is back, paused: up to 500 songs. The place in the song is exact after Quit; if stip·ple was ended by force, it is where the song was last started, paused or moved.
+- Endless play adds ten similar songs when fewer than two are left, not while repeating. YouTube Music chooses them from the last song, without an account. Playing a song of your own choice removes the similar ones still to come.
+- Shuffle mixes the songs still to come once; it can't be undone, and songs added later aren't mixed.
+- The sleep timer ends when stip·ple does.
+- The last 50 songs played are kept on the PC until **Clear**.
+- The Dot and the Now playing tile show our own song, unless it is paused while another app plays. The buttons are for the song that is shown.
 - Closing the Background apps flyout does not give the keyboard back to the last app, because that would close the menu an app has just opened.
 - "Liked songs" is YouTube Music's own list (`LM`). Google does not document that its API serves it, so it could stop working one day.
 

@@ -94,7 +94,9 @@ export const mediaToggle = (): Promise<void> => invoke('media_toggle');
 export const mediaNext = (): Promise<void> => invoke('media_next');
 export const mediaPrevious = (): Promise<void> => invoke('media_previous');
 
-export type Song = { id: string; title: string; artist: string; seconds: number; art: string | null };
+/** `auto`: added by endless play, not by the person. */
+export type Song = { id: string; title: string; artist: string; seconds: number; art: string | null; auto?: boolean };
+export type Repeat = 'off' | 'all' | 'one';
 /** Our own player: the queue, and which song in it is on (`songs.length` once it has ended). */
 export type PlayerState = {
   songs: Song[];
@@ -102,6 +104,11 @@ export type PlayerState = {
   status: 'idle' | 'loading' | 'playing' | 'paused';
   position: number;
   message: string | null;
+  repeat: Repeat;
+  endless: boolean;
+  volume: number;
+  /** Pauses after so many minutes; 0: when the song ends. */
+  sleep: number | null;
 };
 export const searchSongs = (query: string): Promise<Song[]> => invoke('search_songs', { query });
 export const playerState = (): Promise<PlayerState> => invoke('player_state');
@@ -112,6 +119,16 @@ export const queueSong = (song: Song): Promise<void> => invoke('queue_song', { s
 export const queueJump = (index: number): Promise<void> => invoke('queue_jump', { index });
 export const queueRemove = (index: number): Promise<void> => invoke('queue_remove', { index });
 export const playerSeek = (seconds: number): Promise<void> => invoke('player_seek', { seconds });
+export const queueMove = (from: number, to: number): Promise<void> => invoke('queue_move', { from, to });
+export const queueShuffle = (): Promise<void> => invoke('queue_shuffle');
+export const playerRepeat = (repeat: Repeat): Promise<void> => invoke('player_repeat', { repeat });
+export const playerEndless = (on: boolean): Promise<void> => invoke('player_endless', { on });
+export const playerVolume = (volume: number): Promise<void> => invoke('player_volume', { volume });
+export const playerSleep = (minutes: number | null): Promise<void> => invoke('player_sleep', { minutes });
+/** Songs like the one with this id. */
+export const similarSongs = (id: string): Promise<Song[]> => invoke('similar_songs', { id });
+export const recentSongs = (): Promise<Song[]> => invoke('recent_songs');
+export const recentClear = (): Promise<void> => invoke('recent_clear');
 /** Replaces the queue. */
 export const playList = (songs: Song[], index: number): Promise<void> => invoke('play_list', { songs, index });
 

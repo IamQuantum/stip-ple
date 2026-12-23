@@ -139,6 +139,8 @@ fn download(to: &Path) -> Result<(), String> {
 pub enum Trouble {
     /// The connection: trying again later can help.
     Connection,
+    /// YouTube wants fewer requests from this connection for a while: asking on makes it worse.
+    Busy,
     /// The song itself.
     Song(String),
 }
@@ -153,6 +155,9 @@ fn trouble(stderr: &str) -> Trouble {
         "getaddrinfo",
         "HTTP Error 5",
     ];
+    if stderr.contains("HTTP Error 429") || stderr.contains("not a bot") {
+        return Trouble::Busy;
+    }
     // YouTube answered and said no: an outdated yt-dlp fails like this
     let refused = stderr.contains("HTTP Error 4");
     if !refused && network.iter().any(|n| stderr.contains(n)) {
@@ -282,6 +287,8 @@ mod tests {
         let old =
             trouble("ERROR: [youtube] x: Unable to download API page: HTTP Error 403: Forbidden");
         assert!(matches!(old, Trouble::Song(_)));
+        let busy = "ERROR: [youtube] x: Sign in to confirm you’re not a bot. Use --cookies";
+        assert_eq!(trouble(busy), Trouble::Busy);
         let gone = trouble("ERROR: [youtube] x: This video is unavailable");
         assert!(matches!(gone, Trouble::Song(_)));
     }
