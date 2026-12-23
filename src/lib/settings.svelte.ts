@@ -17,6 +17,7 @@ export const prefs: Settings = $state({
   soundPulses: true,
   soundToggles: true,
   shortcut: 'alt-space',
+  winKey: false,
   updates: true,
   phonePictures: true,
   setup: false,

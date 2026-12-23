@@ -70,3 +70,25 @@ test('the network icon in the bar opens the Wi-Fi list from any tab, and closes 
   await settle();
   expect(invoke).toHaveBeenCalledWith('hide_sheet');
 });
+
+test('the Windows key opens on Home, from a tab or the settings, but keeps a theme being made', async () => {
+  const home = () => screen.getByRole('tab', { name: 'Home' }).getAttribute('aria-selected');
+  const press = async () => (handlers.get('go-home')!({ payload: null }), await settle());
+  render(Panel);
+  await settle();
+  screen.getByRole('tab', { name: 'Notes' }).click();
+  await settle();
+  await press();
+  expect(home()).toBe('true');
+  screen.getByRole('button', { name: 'Settings' }).click();
+  await settle();
+  expect(home()).toBe('false');
+  await press();
+  expect(home()).toBe('true');
+  screen.getByRole('button', { name: /INK$/ }).click();
+  await settle();
+  screen.getByRole('button', { name: 'New theme' }).click();
+  await settle();
+  await press();
+  expect(home()).toBe('false');
+});

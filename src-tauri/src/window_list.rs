@@ -58,9 +58,7 @@ pub fn info(h: HWND) -> WinInfo {
     unsafe {
         let mut cloaked = 0u32;
         let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
-        let mut class = [0u16; 16];
-        let n = GetClassNameW(h, &mut class) as usize;
-        let class = String::from_utf16_lossy(&class[..n]);
+        let class = class(h);
         let ours = is_ours(h);
         WinInfo {
             visible: IsWindowVisible(h).as_bool(),
@@ -78,6 +76,12 @@ pub fn info(h: HWND) -> WinInfo {
             shell: class == "Progman" || class == "WorkerW",
         }
     }
+}
+
+fn class(h: HWND) -> String {
+    let mut buf = [0u16; 32];
+    let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
+    String::from_utf16_lossy(&buf[..n])
 }
 
 fn title(h: HWND) -> String {
@@ -193,7 +197,9 @@ pub fn is_ours(h: HWND) -> bool {
 }
 
 fn note_front(h: HWND) {
-    if !h.is_invalid() && !is_ours(h) {
+    // Start, search and Windows' other flyouts: given the focus back, they would open again
+    let flyout = || class(h) == "Windows.UI.Core.CoreWindow";
+    if !h.is_invalid() && !is_ours(h) && !flyout() {
         LAST_APP.store(h.0 as isize, Ordering::Relaxed);
     }
 }

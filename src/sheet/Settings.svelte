@@ -116,6 +116,7 @@
   <span class="label">WINDOWS</span>
   {@render toggle('Start with Windows', '', starts, () => setAutostart(!starts).then((on) => (starts = on)))}
   {@render toggle('Tell me about updates', 'Asks GitHub once a day', prefs.updates, () => flip('updates'))}
+  {@render toggle('Windows key opens stip·ple', 'Start stays on Ctrl + Esc', prefs.winKey, () => flip('winKey'))}
   <fieldset>
     <legend>Search shortcut</legend>
     {#each SHORTCUTS as [id, name]}

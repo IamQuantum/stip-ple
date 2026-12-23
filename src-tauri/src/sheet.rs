@@ -177,6 +177,11 @@ pub fn place(app: &AppHandle) {
 
 #[tauri::command]
 pub fn toggle_sheet(app: AppHandle) {
+    toggle(app, false);
+}
+
+/// `home`: it opens on Home, not on the page it showed last.
+pub fn toggle(app: AppHandle, home: bool) {
     let Some(w) = window(&app) else { return };
     let visible = w.is_visible().unwrap_or(false);
     // open on something else: switch straight to the Sheet
@@ -184,6 +189,9 @@ pub fn toggle_sheet(app: AppHandle) {
         || should_open(visible, since_blur_hide(&app, Mode::Sheet))
     {
         if let Some((bar, scale)) = *app.state::<SheetState>().bar.lock().unwrap() {
+            if home {
+                let _ = app.emit("go-home", ());
+            }
             open_as(&app, &w, Mode::Sheet, geometry::sheet_rect(&bar, scale));
         }
     } else {

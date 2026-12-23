@@ -105,4 +105,5 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Sounds have their own volume, below the system volume, and not while a fullscreen app hides the bar.
 - Turning off the Claude tab stops an answer that is on its way.
 - The search shortcut is one of three choices; there is no free one.
+- **Windows key opens stip·ple** is off at first. Start then opens with Ctrl + Esc. It also opens with the Windows key while a fullscreen app hides the bar, or while the window in front runs as administrator, because Windows keeps those keys from other programs.
 - Only one stip·ple runs at a time: starting it again does nothing.
