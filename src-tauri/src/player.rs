@@ -1,10 +1,11 @@
 //! The bar's own player: Windows' MediaPlayer fed with songs already on disk. The current and
 //! the next song are always loaded together, so one runs into the other without a gap.
 
-use crate::queue::Queue;
+use crate::queue::{Queue, Repeat};
+use crate::remember::{self, Saved};
 use crate::songs;
 use crate::ytdlp::Trouble;
-use crate::ytmusic::Song;
+use crate::ytmusic::{self, Song};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
@@ -41,9 +42,17 @@ pub struct PlayerState {
     pub status: Status,
     pub position: f64,
     pub message: Option<String>,
+    pub repeat: Repeat,
+    pub endless: bool,
+    /// 0 to 100
+    pub volume: u8,
+    /// Pauses after so many minutes; 0: when the song ends.
+    pub sleep: Option<u32>,
 }
 
 enum Cmd {
+    /// What was on when the app last ended.
+    Restore(Saved),
     Play(Song),
     List(Vec<Song>, usize),
     Add(Song),
@@ -53,6 +62,16 @@ enum Cmd {
     Next,
     Previous,
     Seek(f64),
+    Move(usize, usize),
+    Shuffle,
+    Repeat(Repeat),
+    Endless(bool),
+    Volume(u8),
+    Sleep(Option<u32>),
+    /// The time is up; the number tells an older timer apart.
+    Slept(u64),
+    /// Songs like the one with this id.
+    Similar(String, Vec<Song>),
     /// A song is on disk, or not.
     Fetched(String, std::result::Result<(), Trouble>),
     /// From Windows' player; `load` tells events of an older song list apart.
@@ -70,6 +89,11 @@ fn span(s: f64) -> TimeSpan {
     TimeSpan {
         Duration: (s.max(0.0) * 1e7) as i64,
     }
+}
+
+/// Loudness is heard in steps of its square, so the middle of the slider sounds like half.
+fn loudness(volume: u8) -> f64 {
+    (volume.min(100) as f64 / 100.0).powi(2)
 }
 
 /// How many songs after the current one are fetched in advance.
@@ -94,7 +118,7 @@ fn step(why: &Trouble, tries: u32) -> Step {
             3 => 10,
             _ => 30,
         })),
-        Trouble::Connection => Step::Stop,
+        Trouble::Connection | Trouble::Busy => Step::Stop,
     }
 }
 
@@ -117,12 +141,21 @@ struct Engine {
     /// Songs that cannot be had, and why.
     bad: HashMap<String, String>,
     tries: HashMap<String, u32>,
+    /// No songs are fetched ahead while this ticket's song is on.
+    rest: Option<u64>,
     /// The loaded song has been heard: from here on a pause is a real one.
     started: bool,
     want_playing: bool,
     /// Where to start the current song, in seconds.
     resume_at: f64,
     message: Option<String>,
+    endless: bool,
+    volume: u8,
+    sleep: Option<u32>,
+    /// Counts sleep timers.
+    timer: u64,
+    /// The song and ticket similar songs were last asked for: once each is enough.
+    asked: Option<(String, u64)>,
 }
 
 impl Engine {
@@ -182,7 +215,40 @@ impl Engine {
             status: self.status(),
             position: self.position(),
             message: self.message.clone(),
+            repeat: self.queue.repeat,
+            endless: self.endless,
+            volume: self.volume,
+            sleep: self.sleep,
         });
+    }
+
+    /// Endless play: asks for songs like the last one before the queue runs out.
+    fn top_up(&mut self) {
+        if !self.endless || !self.want_playing || !self.queue.short(AHEAD) {
+            return;
+        }
+        let Some(last) = self.queue.songs.last() else {
+            return;
+        };
+        let ask = (last.id.clone(), self.queue.ticket());
+        if self.asked.as_ref() == Some(&ask) {
+            return;
+        }
+        self.asked = Some(ask.clone());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            // without an answer the next song asks again
+            let songs = ytmusic::similar(&ask.0).unwrap_or_default();
+            let _ = tx.send(Cmd::Similar(ask.0, songs));
+        });
+    }
+
+    fn pause(&mut self) {
+        self.want_playing = false;
+        self.sleep = None;
+        if let (Some(p), Some(_)) = (&self.player, &self.list) {
+            let _ = p.Pause();
+        }
     }
 
     fn fetch(&mut self, id: &str, wait: Duration) {
@@ -237,8 +303,11 @@ impl Engine {
                 return;
             }
         }
+        if self.rest == Some(self.ticket) || !self.want_playing && self.list.is_none() {
+            return; // nothing is wanted yet: a queue from last time, or one that gave up
+        }
         let missing = |s: &&Song| !self.bad.contains_key(&s.id) && !songs::path(&s.id).exists();
-        let next = self.queue.ahead(AHEAD).iter().find(missing);
+        let next = self.queue.ahead(AHEAD).find(missing);
         if let Some(id) = next.map(|s| s.id.clone())
             && self.fetching.is_empty()
         {
@@ -296,7 +365,7 @@ impl Engine {
                 if current {
                     self.message = Some("Waiting for the connection…".into());
                 }
-                if current || self.queue.ahead(AHEAD).iter().any(|s| s.id == id) {
+                if current || self.queue.ahead(AHEAD).any(|s| s.id == id) {
                     self.fetch(&id, wait);
                 }
             }
@@ -304,8 +373,15 @@ impl Engine {
                 let Trouble::Song(why) = why else { return };
                 self.bad.insert(id, why);
             }
-            Step::Stop if current => self.stop("No connection to YouTube".into()),
-            Step::Stop => {} // asked for again when its turn comes
+            Step::Stop => {
+                self.rest = Some(self.ticket); // asked for again when its turn comes
+                if current {
+                    self.stop(match why {
+                        Trouble::Busy => "YouTube wants a break. Try again later".into(),
+                        _ => "No connection to YouTube".into(),
+                    });
+                }
+            }
         }
     }
 
@@ -313,7 +389,9 @@ impl Engine {
     fn sync_next(&mut self) {
         let Some(list) = &self.list else { return };
         let ready = |s: &&Song| songs::path(&s.id).exists();
-        let upcoming = self.queue.upcoming().filter(ready).cloned();
+        let stops = self.sleep == Some(0);
+        let upcoming = self.queue.upcoming().filter(|s| !stops && ready(s));
+        let upcoming = upcoming.cloned();
         if upcoming.as_ref().map(|s| &s.id) == self.next_id.as_ref() {
             return;
         }
@@ -329,13 +407,10 @@ impl Engine {
 
     /// Keeps the files of the songs around the current one.
     fn tidy(&self) {
-        let from = self
-            .queue
-            .index
-            .saturating_sub(1)
-            .min(self.queue.songs.len());
-        let near = self.queue.songs[from..].iter().take(AHEAD + 2);
+        let from = self.queue.index.saturating_sub(1);
+        let near = self.queue.songs.iter().skip(from).take(2);
         let ids: Vec<&str> = near
+            .chain(self.queue.ahead(AHEAD))
             .map(|s| s.id.as_str())
             .chain(self.fetching.iter().map(String::as_str))
             .collect();
@@ -362,6 +437,7 @@ impl Engine {
     fn new_player(&self) -> Result<MediaPlayer> {
         let p = MediaPlayer::new()?;
         p.SetIsMuted(self.muted)?;
+        p.SetVolume(loudness(self.volume))?;
         // Next and Previous on the keyboard follow our queue, not the two loaded songs
         let keys = p.CommandManager()?;
         keys.NextBehavior()?
@@ -437,6 +513,50 @@ impl Engine {
 
     fn handle(&mut self, cmd: Cmd) {
         match cmd {
+            Cmd::Restore(s) => {
+                self.queue.replace(Vec::new(), s.index);
+                self.queue.songs = s.songs;
+                self.queue.repeat = s.repeat;
+                self.ticket = self.queue.ticket(); // nothing is loaded before Play
+                self.resume_at = s.position;
+                self.endless = s.endless;
+                self.volume = s.volume.min(100);
+            }
+            Cmd::Move(from, to) => self.queue.shift(from, to),
+            Cmd::Shuffle => self.queue.shuffle(),
+            Cmd::Repeat(repeat) => self.queue.set_repeat(repeat),
+            Cmd::Endless(on) => {
+                self.endless = on;
+                self.asked = None;
+                if !on {
+                    self.queue.drop_auto();
+                }
+            }
+            Cmd::Volume(volume) => {
+                self.volume = volume.min(100);
+                if let Some(p) = &self.player {
+                    let _ = p.SetVolume(loudness(self.volume));
+                }
+            }
+            Cmd::Sleep(minutes) => {
+                self.sleep = minutes;
+                self.timer += 1;
+                if let Some(m) = minutes.filter(|m| *m > 0) {
+                    let (tx, timer) = (self.tx.clone(), self.timer);
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_secs(m as u64 * 60));
+                        let _ = tx.send(Cmd::Slept(timer));
+                    });
+                }
+            }
+            Cmd::Slept(timer) if timer == self.timer && self.sleep.is_some() => self.pause(),
+            Cmd::Slept(_) => return,
+            Cmd::Similar(id, songs) => {
+                let last = self.queue.songs.last().map(|s| &s.id);
+                if self.endless && self.queue.short(AHEAD) && last == Some(&id) {
+                    self.queue.extend(songs);
+                }
+            }
             Cmd::Play(song) => {
                 self.queue.play_now(song);
                 self.want_playing = true;
@@ -468,6 +588,7 @@ impl Engine {
                     // stopped after errors: try again
                     _ if self.want_playing && !self.waiting => {
                         self.message = None;
+                        self.rest = None;
                         self.bad.clear();
                         self.load_current();
                     }
@@ -493,17 +614,23 @@ impl Engine {
             },
             Cmd::Fetched(id, got) => self.fetched(id, got),
             Cmd::Advanced(load) if load == self.load => {
-                self.queue.next();
+                self.queue.ended();
                 self.ticket = self.queue.ticket(); // already playing: nothing to load
                 self.next_id = None;
                 self.want_playing = true;
                 if let Some(list) = &self.list {
                     let _ = list.Items().and_then(|i| i.RemoveAt(0));
                 }
+                if self.sleep == Some(0) {
+                    self.pause(); // set too late to take the next song out
+                }
             }
             Cmd::Ended(load) if load == self.load => {
-                self.queue.next();
+                self.queue.ended();
                 self.want_playing = true;
+                if self.sleep == Some(0) {
+                    self.pause();
+                }
             }
             Cmd::Failed(load, item) if load == self.load => {
                 let first = self
@@ -545,6 +672,7 @@ impl Engine {
             self.load_current();
             self.tidy();
         }
+        self.top_up();
         self.prepare();
         self.sync_next();
         self.tell();
@@ -569,10 +697,16 @@ fn spawn(muted: bool, notify: Box<dyn Fn(PlayerState) + Send>) -> Sender<Cmd> {
             fetching: HashSet::new(),
             bad: HashMap::new(),
             tries: HashMap::new(),
+            rest: None,
             started: false,
             want_playing: false,
             resume_at: 0.0,
             message: None,
+            endless: false,
+            volume: 100,
+            sleep: None,
+            timer: 0,
+            asked: None,
         };
         for cmd in rx {
             engine.handle(cmd);
@@ -598,21 +732,31 @@ pub fn state() -> PlayerState {
     }
 }
 
-/// The player's thread starts with the first command.
-fn send(app: &AppHandle, cmd: Cmd) {
-    let tx = PLAYER.get_or_init(|| {
+/// The player's thread; it starts with the queue of the last run, paused.
+fn engine(app: &AppHandle) -> &'static Sender<Cmd> {
+    PLAYER.get_or_init(|| {
         let app = app.clone();
-        spawn(
+        let tx = spawn(
             // for silent checks of the real app
             std::env::var_os("STIP_PLE_MUTED").is_some(),
             Box::new(move |s| {
                 *STATE.lock().unwrap() = Some((s.clone(), Instant::now()));
+                remember::note(s.clone());
                 let _ = app.emit("player", s);
                 crate::now_playing::refresh();
             }),
-        )
-    });
-    let _ = tx.send(cmd);
+        );
+        let _ = tx.send(Cmd::Restore(remember::load()));
+        tx
+    })
+}
+
+pub fn start(app: &AppHandle) {
+    engine(app);
+}
+
+fn send(app: &AppHandle, cmd: Cmd) {
+    let _ = engine(app).send(cmd);
 }
 
 #[tauri::command]
@@ -665,6 +809,37 @@ pub fn player_seek(app: AppHandle, seconds: f64) {
     send(&app, Cmd::Seek(seconds));
 }
 
+#[tauri::command]
+pub fn queue_move(app: AppHandle, from: usize, to: usize) {
+    send(&app, Cmd::Move(from, to));
+}
+
+#[tauri::command]
+pub fn queue_shuffle(app: AppHandle) {
+    send(&app, Cmd::Shuffle);
+}
+
+#[tauri::command]
+pub fn player_repeat(app: AppHandle, repeat: Repeat) {
+    send(&app, Cmd::Repeat(repeat));
+}
+
+#[tauri::command]
+pub fn player_endless(app: AppHandle, on: bool) {
+    send(&app, Cmd::Endless(on));
+}
+
+#[tauri::command]
+pub fn player_volume(app: AppHandle, volume: u8) {
+    send(&app, Cmd::Volume(volume));
+}
+
+/// Pauses after so many minutes, or when the song ends (0); None turns it off.
+#[tauri::command]
+pub fn player_sleep(app: AppHandle, minutes: Option<u32>) {
+    send(&app, Cmd::Sleep(minutes));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -676,6 +851,7 @@ mod tests {
         let offline = Trouble::Connection;
         assert!((1..=10).all(|n| matches!(step(&offline, n), Step::Again(_))));
         assert_eq!(step(&offline, 11), Step::Stop);
+        assert_eq!(step(&Trouble::Busy, 1), Step::Stop);
     }
 
     #[test]
@@ -687,6 +863,7 @@ mod tests {
             artist: String::new(),
             seconds,
             art: None,
+            auto: false,
         };
         let (out, states) = channel();
         let tx = spawn(
@@ -759,6 +936,7 @@ mod tests {
             artist: String::new(),
             seconds: 338,
             art: None,
+            auto: false,
         };
         tx.send(Cmd::Play(song)).unwrap();
         tx.send(Cmd::Seek(100.0)).unwrap(); // before the song is there
@@ -773,6 +951,65 @@ mod tests {
 
     #[test]
     #[ignore = "needs the internet and a sound device; plays muted"]
+    fn live_a_restored_queue_waits_then_never_ends() {
+        let (out, states) = channel();
+        let tx = spawn(
+            true,
+            Box::new(move |s| {
+                let _ = out.send(s);
+            }),
+        );
+        let song = Song {
+            id: "khnokW3Mw24".into(),
+            title: "x".into(),
+            artist: String::new(),
+            seconds: 338,
+            art: None,
+            auto: false,
+        };
+        tx.send(Cmd::Restore(Saved {
+            songs: vec![song],
+            position: 330.0,
+            volume: 50,
+            ..Default::default()
+        }))
+        .unwrap();
+        let s = states.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((s.status, s.position), (Status::Paused, 330.0));
+        // nothing is asked for before Play
+        assert!(states.recv_timeout(Duration::from_secs(3)).is_err());
+        let until = |ok: &dyn Fn(&PlayerState) -> bool| {
+            loop {
+                let s = states.recv_timeout(Duration::from_secs(60)).unwrap();
+                eprintln!(
+                    "{} of {} {:?} {:.1}",
+                    s.index,
+                    s.songs.len(),
+                    s.status,
+                    s.position
+                );
+                if ok(&s) {
+                    return s;
+                }
+            }
+        };
+        tx.send(Cmd::Toggle).unwrap();
+        let s = until(&|s| s.status == Status::Playing);
+        assert!(s.position >= 329.0, "{}", s.position);
+        let s = until(&|s| s.index == 1 && s.status == Status::Playing);
+        assert!(s.songs.len() > 5 && s.songs[1].auto);
+        // the end of the song stops it, on the next one
+        tx.send(Cmd::Sleep(Some(0))).unwrap();
+        let length = s.songs[1].seconds as f64;
+        tx.send(Cmd::Seek(length - 4.0)).unwrap();
+        let s = until(&|s| s.index == 2 && s.sleep.is_none());
+        assert_eq!(s.status, Status::Paused);
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(states.try_iter().all(|s| s.status == Status::Paused));
+    }
+
+    #[test]
+    #[ignore = "needs the internet and a sound device; plays muted"]
     fn live_next_songs_are_ready() {
         let song = |id: &str| Song {
             id: id.into(),
@@ -780,6 +1017,7 @@ mod tests {
             artist: String::new(),
             seconds: 300,
             art: None,
+            auto: false,
         };
         let (out, states) = channel();
         let tx = spawn(

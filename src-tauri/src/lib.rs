@@ -22,6 +22,7 @@ mod now_playing;
 mod phone;
 mod player;
 mod queue;
+mod remember;
 mod seek;
 mod settings;
 mod sheet;
@@ -296,6 +297,9 @@ pub fn run() {
             tray_window::toggle_tray,
             tray_window::hide_tray,
             ytmusic::search_songs,
+            ytmusic::similar_songs,
+            remember::recent_songs,
+            remember::recent_clear,
             player::player_state,
             player::play_song,
             player::play_list,
@@ -306,6 +310,12 @@ pub fn run() {
             player::player_next,
             player::player_previous,
             player::player_seek,
+            player::queue_move,
+            player::queue_shuffle,
+            player::player_repeat,
+            player::player_endless,
+            player::player_volume,
+            player::player_sleep,
             now_playing::now_playing,
             now_playing::media_toggle,
             now_playing::media_next,
@@ -377,6 +387,7 @@ pub fn run() {
             keys::install(&handle);
             network::watch(&handle);
             now_playing::watch(&handle);
+            player::start(&handle);
             kdeconnect::start(&handle);
             sheet::hide_on_blur(&handle);
             if let Some(bar) = handle.get_webview_window("bar") {
@@ -422,6 +433,7 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 GUARD.lock().unwrap().take();
+                remember::now();
                 if let Some(Ok(hwnd)) = app.get_webview_window("bar").map(|b| b.hwnd()) {
                     appbar::unregister(hwnd);
                 }

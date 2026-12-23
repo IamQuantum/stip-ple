@@ -214,6 +214,7 @@ fn parse_playlist_items(json: &Value) -> Vec<Song> {
             artist: owner.strip_suffix(" - Topic").unwrap_or(owner).into(),
             seconds: 0,
             art: art(s),
+            auto: false,
         })
     };
     let items = json["items"].as_array().map(Vec::as_slice);

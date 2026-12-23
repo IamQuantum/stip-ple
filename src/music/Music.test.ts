@@ -14,7 +14,12 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 const song = (title: string) => ({ id: `id-${title}`, title, artist: 'Arijit Singh', seconds: 268, art: null });
-const state = (songs: unknown[], index = 0) => ({ songs, index, status: 'playing', position: 0, message: null });
+const state = (songs: unknown[], index = 0, more = {}) => ({ songs, index, status: 'playing', position: 0, message: null, repeat: 'off', endless: true, volume: 70, sleep: null, ...more });
+const tell = async (s: unknown) => {
+  handlers.get('player')!({ payload: s });
+  await vi.advanceTimersByTimeAsync(0);
+};
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 let account = 'signed-out';
 let playlists: () => Promise<unknown>;
 let search: (query: string) => Promise<unknown>;
@@ -31,6 +36,8 @@ beforeEach(() => {
     if (cmd === 'account') return account;
     if (cmd === 'playlists') return playlists();
     if (cmd === 'playlist_songs') return [song('a'), song('b')];
+    if (cmd === 'similar_songs') return [song('like it')];
+    if (cmd === 'recent_songs') return [song('heard')];
     if (cmd === 'google_sign_in') account = 'signed-in';
     if (cmd === 'player_state') return state([]);
     return null;
@@ -153,4 +160,76 @@ test('a playlist plays from the clicked song', async () => {
   expect(calls('play_list')).toEqual([{ songs: [song('a'), song('b')], index: 1 }]);
   await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByRole('button', { name: 'Open Liked' })).toBeInTheDocument();
+});
+
+test('songs like the current one, asked for again only when the song changes', async () => {
+  await open();
+  await press('Similar');
+  expect(screen.getByRole('status')).toHaveTextContent('Play a song');
+  expect(calls('similar_songs')).toEqual([]);
+  await tell(state([song('a'), song('b')]));
+  await tell(state([song('a'), song('b')], 0, { status: 'paused' }));
+  expect(calls('similar_songs')).toEqual([{ id: 'id-a' }]);
+  await press('Play like it by Arijit Singh');
+  expect(calls('play_song')).toEqual([{ song: song('like it') }]);
+  await tell(state([song('a'), song('b')], 1));
+  expect(calls('similar_songs')).toHaveLength(2);
+});
+
+test('songs heard lately, and a way to forget them', async () => {
+  await open();
+  await press('Recent');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText('heard')).toBeInTheDocument();
+  await press('Clear');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls('recent_clear')).toHaveLength(1);
+  expect(screen.queryByText('heard')).toBeNull();
+});
+
+test('the buttons of the queue show and change what is on', async () => {
+  await open();
+  await tell(state([song('a')], 0, { repeat: 'all' }));
+  await press(/^Endless play/);
+  await press(/^Shuffle/);
+  await press('Repeat: all songs');
+  expect(calls('player_endless')).toEqual([{ on: false }]);
+  expect(calls('queue_shuffle')).toHaveLength(1);
+  expect(calls('player_repeat')).toEqual([{ repeat: 'one' }]);
+  const volume = screen.getByRole('slider', { name: 'Player volume' });
+  expect(volume).toHaveAttribute('aria-valuenow', '70');
+  await fireEvent.keyDown(volume, { key: 'ArrowLeft' });
+  expect(calls('player_volume')).toEqual([{ volume: 68 }]);
+});
+
+test('the sleep timer is chosen and shown', async () => {
+  await open();
+  await tell(state([song('a')]));
+  await press('Sleep timer');
+  await press('End of song');
+  expect(calls('player_sleep')).toEqual([{ minutes: 0 }]);
+  await tell(state([song('a')], 0, { sleep: 0 }));
+  expect(screen.getByRole('button', { name: 'Sleep timer' })).toHaveAttribute('aria-pressed', 'true');
+  await press('Sleep timer');
+  await press('Off');
+  expect(calls('player_sleep')).toEqual([{ minutes: 0 }, { minutes: null }]);
+});
+
+test('songs move with the arrow keys and the focus goes along, but not onto the current one', async () => {
+  await open();
+  await tell(state([song('a'), song('b'), song('c')]));
+  const grip = (name: string) => screen.getByRole('button', { name: `Move ${name}` });
+  expect(screen.queryByRole('button', { name: 'Move a' })).toBeNull();
+  await fireEvent.keyDown(grip('b'), { key: 'ArrowUp' });
+  expect(calls('queue_move')).toEqual([]);
+  await fireEvent.keyDown(grip('b'), { key: 'ArrowDown' });
+  expect(calls('queue_move')).toEqual([{ from: 1, to: 2 }]);
+  await tell(state([song('a'), song('c'), song('b')]));
+  expect(grip('b')).toHaveFocus();
+});
+
+test('similar songs get their own heading', async () => {
+  await open();
+  await tell(state([song('a'), { ...song('b'), auto: true }, { ...song('c'), auto: true }]));
+  expect(screen.getAllByText('SIMILAR SONGS')).toHaveLength(1);
 });

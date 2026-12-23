@@ -10,16 +10,26 @@
     playList,
     playlistSongs,
     playSong,
+    playerEndless,
+    playerRepeat,
+    playerSleep,
+    playerVolume,
     queueJump,
+    queueMove,
     queueRemove,
+    queueShuffle,
     queueSong,
+    recentClear,
+    recentSongs,
     searchSongs,
+    similarSongs,
     type Account,
     type PlayerState,
     type Playlist,
     type Song,
   } from '../lib/ipc';
   import NowPlayingTile from '../tiles/NowPlayingTile.svelte';
+  import Slider from '../tiles/Slider.svelte';
 
   let { onback }: { onback: () => void } = $props();
 
@@ -130,6 +140,73 @@
     else onback();
   }
 
+  // what the left side shows while no search is typed
+  const VIEWS = { similar: 'Similar', recent: 'Recent', playlists: 'Playlists' };
+  let view = $state<keyof typeof VIEWS>('playlists');
+  let similar = $state.raw<Song[]>([]);
+  let similarNote = $state('');
+  let recent = $state.raw<Song[]>([]);
+  // the last song too, once the queue has ended
+  const seed = $derived(player?.songs[Math.min(player.index, player.songs.length - 1)]?.id);
+  $effect(() => {
+    if (view !== 'similar') return;
+    similar = [];
+    similarNote = seed ? 'Looking for similar songs…' : 'Play a song, and ones like it show here';
+    if (!seed) return;
+    let old = false;
+    similarSongs(seed).then(
+      (found) => old || ([similar, similarNote] = [found, found.length ? '' : 'No similar songs found']),
+      () => old || (similarNote = "Can't reach YouTube Music"),
+    );
+    return () => void (old = true);
+  });
+  $effect(() => {
+    void seed; // a new song: it is in the list a moment later, on the next look
+    if (view === 'recent') recentSongs().then((s) => (recent = s));
+  });
+  const forget = () => recentClear().then(() => (recent = []));
+
+  const SLEEP: [string, number | null][] = [['Off', null], ['15 min', 15], ['30 min', 30], ['60 min', 60], ['End of song', 0]];
+  const NEXT_REPEAT = { off: 'all', all: 'one', one: 'off' } as const;
+  let choosing = $state(false);
+
+  // dragging a song by its grip; `to` is the row the pointer is over
+  let queue = $state<HTMLElement>();
+  let drag = $state<{ from: number; to: number } | null>(null);
+  const rowAt = (y: number) => {
+    for (const row of queue?.querySelectorAll<HTMLElement>('[data-index]') ?? []) {
+      const r = row.getBoundingClientRect();
+      if (y >= r.top && y < r.bottom) return Number(row.dataset.index);
+    }
+  };
+  function dragged(e: PointerEvent) {
+    if (!drag || !queue) return;
+    const r = queue.getBoundingClientRect();
+    if (e.clientY > r.bottom - 24) queue.scrollTop += 10;
+    else if (e.clientY < r.top + 24) queue.scrollTop -= 10;
+    const to = rowAt(e.clientY);
+    if (to !== undefined) drag.to = Math.max(to, (player?.index ?? 0) + 1);
+  }
+  function dropped() {
+    if (drag && drag.to !== drag.from) queueMove(drag.from, drag.to);
+    drag = null;
+  }
+  // the keyboard's focus goes along with the song
+  let follow: number | null = null;
+  function gripKey(e: KeyboardEvent, index: number) {
+    const to = index + ({ ArrowDown: 1, ArrowUp: -1 }[e.key] ?? 0);
+    if (to === index) return;
+    e.preventDefault();
+    if (to <= (player?.index ?? 0) || to >= (player?.songs.length ?? 0)) return;
+    follow = to;
+    queueMove(index, to);
+  }
+  $effect(() => {
+    void upcoming;
+    if (follow !== null) queue?.querySelector<HTMLElement>(`[data-index="${follow}"] .grip`)?.focus();
+    follow = null;
+  });
+
   const length = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 </script>
 
@@ -155,6 +232,15 @@
   </ul>
 {/snippet}
 
+{#snippet tool(name: string, path: string, on: boolean, onclick: () => void, extra = '')}
+  <button class={['round', 'small', { on }]} aria-label={name} aria-pressed={on} title={name} {onclick}>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={path} />
+    </svg>
+    {#if extra}<span class="extra">{extra}</span>{/if}
+  </button>
+{/snippet}
+
 <div class="music">
   <section class="tile find">
     <div class="top">
@@ -165,9 +251,21 @@
       </button>
       <input type="search" aria-label="Search songs" placeholder="Search songs…" bind:this={field} bind:value={query} />
     </div>
-    <p class="note" role="status">{query.trim() ? message : note}</p>
+    {#if !query.trim()}
+      <div class="views">
+        {#each Object.entries(VIEWS) as [id, name]}
+          <button class={['view', { on: view === id }]} aria-pressed={view === id} onclick={() => ([view, opened, note] = [id as typeof view, null, ''])}>{name}</button>
+        {/each}
+        {#if view === 'recent' && recent.length}<button class="view clear" onclick={forget}>Clear</button>{/if}
+      </div>
+    {/if}
+    <p class="note" role="status">{query.trim() ? message : view === 'similar' ? similarNote : view === 'recent' ? (recent.length ? '' : 'Songs you play show here') : note}</p>
     {#if query.trim()}
       {@render songs(results, playSong)}
+    {:else if view === 'similar'}
+      {@render songs(similar, playSong)}
+    {:else if view === 'recent'}
+      {@render songs(recent, playSong)}
     {:else if opened}
       <div class="head">
         <span class="label">{opened.list.title}</span>
@@ -200,11 +298,44 @@
   <NowPlayingTile />
 
   <section class="tile queue">
-    <span class="label">UP NEXT</span>
+    <div class="tools">
+      <span class="label">UP NEXT</span>
+      {#if player}
+        <Slider label="Player volume" short="VOL" value={player.volume} onchange={playerVolume} />
+        {@render tool('Endless play: similar songs follow', 'M7 8c-6 0-6 8 0 8 4 0 6-8 10-8 6 0 6 8 0 8-4 0-6-8-10-8z', player.endless, () => playerEndless(!player!.endless))}
+        {@render tool('Shuffle what comes next', 'M3 7h3c5 0 7 10 12 10h3M3 17h3c2 0 3-1 4-3M14 9c1-1 2-2 4-2h3M18 4l3 3-3 3M18 14l3 3-3 3', false, queueShuffle)}
+        {@render tool({ off: 'Repeat: off', all: 'Repeat: all songs', one: 'Repeat: this song' }[player.repeat], 'M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3', player.repeat !== 'off', () => playerRepeat(NEXT_REPEAT[player!.repeat]), player.repeat === 'one' ? '1' : '')}
+        {@render tool('Sleep timer', 'M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z', player.sleep !== null, () => (choosing = !choosing))}
+      {/if}
+    </div>
+    {#if choosing}
+      <div class="views" role="group" aria-label="Pause the music after">
+        {#each SLEEP as [name, minutes]}
+          <button class={['view', { on: player?.sleep === minutes }]} aria-pressed={player?.sleep === minutes} onclick={() => (playerSleep(minutes), (choosing = false))}>{name}</button>
+        {/each}
+      </div>
+    {/if}
     {#if player?.message}<p class="note" role="alert">{player.message}</p>{/if}
-    <ul>
+    <ul bind:this={queue}>
       {#each upcoming as { song, index, current }}
-        <li>
+        {#if song.auto && !player?.songs[index - 1]?.auto}<li class="label similar">SIMILAR SONGS</li>{/if}
+        <li data-index={index} class={{ held: drag?.from === index, above: drag && drag.to === index && index < drag.from, below: drag && drag.to === index && index > drag.from }}>
+          {#if !current}
+            <button
+              class="grip"
+              aria-label={`Move ${song.title}`}
+              title="Drag to move, or use the arrow keys"
+              onpointerdown={(e) => (e.currentTarget.setPointerCapture?.(e.pointerId), (drag = { from: index, to: index }))}
+              onpointermove={dragged}
+              onpointerup={dropped}
+              onpointercancel={() => (drag = null)}
+              onkeydown={(e) => gripKey(e, index)}
+            >
+              <svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">
+                {#each [2, 7, 12] as y}<circle cx="1.5" cy={y} r="1.3" /><circle cx="6.5" cy={y} r="1.3" />{/each}
+              </svg>
+            </button>
+          {/if}
           <button class="song" aria-label={`Jump to ${song.title}`} aria-current={current ? 'true' : undefined} onclick={() => queueJump(index)}>
             {@render row(song.title, song.artist, song.art, current && player?.status === 'loading' ? 'LOADING' : length(song.seconds), current)}
           </button>
@@ -239,6 +370,81 @@
   }
   .queue .label {
     padding-left: 4px;
+    white-space: nowrap;
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tools :global(.slider) {
+    flex: 1;
+    min-width: 0;
+    margin: 0 8px;
+  }
+  .tools .round {
+    position: relative;
+    background: transparent;
+    color: var(--ink-quiet);
+  }
+  .tools .round:hover {
+    background: var(--ink-chip);
+  }
+  .tools .round.on {
+    background: var(--ink-chip);
+    color: var(--ink-text);
+  }
+  .extra {
+    position: absolute;
+    right: 4px;
+    bottom: 3px;
+    font: 700 9px 'Space Mono', monospace;
+  }
+  .views {
+    display: flex;
+    gap: 6px;
+  }
+  .view {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 16px;
+    background: transparent;
+    color: var(--ink-sub);
+    font: 500 12px 'Inter', sans-serif;
+    white-space: nowrap;
+  }
+  .view:hover {
+    background: var(--ink-chip);
+  }
+  .view.on {
+    background: var(--ink-text);
+    color: var(--ink-card);
+  }
+  .clear {
+    margin-left: auto;
+  }
+  .similar {
+    padding: 8px 4px;
+  }
+  .grip {
+    width: 20px;
+    height: 40px;
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-quiet);
+    cursor: grab;
+    touch-action: none;
+  }
+  .held {
+    opacity: 0.4;
+  }
+  .above {
+    box-shadow: inset 0 2px var(--ink-accent);
+  }
+  .below {
+    box-shadow: inset 0 -2px var(--ink-accent);
   }
   .top {
     display: flex;

@@ -19,7 +19,7 @@ stip·ple replaces the Windows 11 taskbar with a single dot-matrix top bar. Clic
 - **The bar**: your open windows on the left; background apps, network, battery and date on the right.
 - **Seek**: Alt + Space finds apps, settings and files, without the internet.
 - **Pulses**: the Dot stretches for a moment for a new song, the volume, a notification or the charger.
-- **Music**: a built-in YouTube Music player, and controls for any other player.
+- **Music**: a built-in YouTube Music player with its own volume, similar songs, endless play, repeat, shuffle, a sleep timer and a queue that is still there after a restart. Also controls for any other player.
 - **Settings**: choose what the pill shows, which tabs there are, the search shortcut, whether the Windows key opens the Sheet, soft clicks, and **Mood**, where the accent colour follows the song's cover.
 
 ## Your own layout
@@ -63,7 +63,7 @@ No analytics, and no account for stip·ple itself. It contacts:
 - **LRCLIB**, only while lyrics are on: the title, artist and length of the song
 - **Claude** or **OpenAI**, whichever you chose: only what you ask in its tab and what it reads to answer
 
-Notes, to-dos and settings stay in one file on your PC. Seek never goes online.
+Notes, to-dos, settings and the songs you played last stay in one file on your PC. Seek never goes online.
 
 ## How heavy is it?
 
