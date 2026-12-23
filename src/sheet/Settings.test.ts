@@ -51,6 +51,13 @@ test('the gear opens the settings, Esc and Back leave them', async () => {
   expect(screen.getByTestId('clock-tile')).toBeInTheDocument();
 });
 
+test('the Windows key is only taken when asked for', async () => {
+  await open();
+  expect(screen.getByRole('switch', { name: 'Windows key opens stip·ple' })).toHaveAttribute('aria-checked', 'false');
+  await flip('Windows key opens stip·ple');
+  expect(saved()).toEqual([{ ...defaults, winKey: true }]);
+});
+
 test('a switch is kept at once, with the others as they were', async () => {
   await open();
   expect(screen.getByRole('switch', { name: 'Weather' })).toHaveAttribute('aria-checked', 'false');

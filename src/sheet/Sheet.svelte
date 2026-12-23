@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, toggleSeek, update, updateOpen, type ChatState, type Listed, type TabId } from '../lib/ipc';
+  import { chat, chatSend, hideSheet, mediaNext, mediaPrevious, mediaToggle, onChat, onGoHome, toggleSeek, update, updateOpen, type ChatState, type Listed, type TabId } from '../lib/ipc';
   import Board, { editing } from './Board.svelte';
   import InkPicker from './InkPicker.svelte';
   import Setup from './Setup.svelte';
@@ -45,6 +45,14 @@
   let { list = $bindable(null) }: { list?: Listed | null } = $props();
   $effect(() => {
     if (list) [tab, music, settings, theme] = ['home', false, false, null];
+  });
+
+  $effect(() => {
+    const off = onGoHome(() => {
+      // a theme that isn't saved yet would be lost
+      if (theme === null) [tab, music, list, settings] = ['home', false, null, false];
+    });
+    return () => void off.then((f) => f());
   });
 
   // going anywhere else ends the setup

@@ -1,11 +1,12 @@
 //! What the person chose on the settings page: one value, kept in one row and told to both windows.
 
 use crate::sound::Style;
-use crate::{claude, store};
+use crate::{claude, keys, store};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, mpsc};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
@@ -65,6 +66,8 @@ pub struct Settings {
     pub sound_pulses: bool,
     pub sound_toggles: bool,
     pub shortcut: Shortcut,
+    /// The Windows key opens the Sheet in place of Start.
+    pub win_key: bool,
     pub updates: bool,
     /// Pictures from the phone go on the clipboard.
     pub phone_pictures: bool,
@@ -94,6 +97,7 @@ impl Default for Settings {
             sound_pulses: true,
             sound_toggles: true,
             shortcut: Shortcut::AltSpace,
+            win_key: false,
             updates: true,
             phone_pictures: true,
             setup: false,
@@ -159,6 +163,7 @@ pub async fn settings_set(app: AppHandle, settings: Settings) -> Result<(), Stri
     let old = load();
     change_shortcut(&app, old.shortcut, settings.shortcut)?;
     store::set_setting(KEY, &serde_json::to_string(&settings).unwrap_or_default());
+    keys::WIN_OPENS.store(settings.win_key, Ordering::Relaxed);
     let agent = settings.agent;
     let _ = app.emit("settings", settings);
     if agent != old.agent {

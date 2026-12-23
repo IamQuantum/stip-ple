@@ -228,11 +228,9 @@ unsafe extern "system" fn bar_proc(
                 == MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY)
         };
         // the app bar stays registered: only the window steps aside
-        let show = if appbar::should_hide(fullscreen, on_primary) {
-            SW_HIDE
-        } else {
-            SW_SHOWNOACTIVATE
-        };
+        let hide = appbar::should_hide(fullscreen, on_primary);
+        keys::BAR_HIDDEN.store(hide, Ordering::Relaxed);
+        let show = if hide { SW_HIDE } else { SW_SHOWNOACTIVATE };
         unsafe {
             let _ = ShowWindow(hwnd, show);
         }
@@ -264,6 +262,8 @@ pub fn run() {
     taskbar::install_panic_restore();
     window_list::note_current_app();
     tauri::Builder::default()
+        // raw input for a focused window would keep the keys from our own hook (keys.rs)
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(stay())
         .manage(SheetState::default())

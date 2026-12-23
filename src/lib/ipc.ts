@@ -48,6 +48,8 @@ export const connectionPanel = (kind: Listed): Promise<void> => invoke('connecti
 export const toggleWifi = (): Promise<void> => invoke('toggle_wifi');
 /** That icon was clicked; `open`: the Sheet was open already. */
 export const onWifiList = (cb: (open: boolean) => void) => listen<boolean>('wifi-list', (e) => cb(e.payload));
+/** The Windows key is opening the Sheet. */
+export const onGoHome = (cb: () => void) => listen('go-home', cb);
 /** Battery percentage, sent when the charger is plugged in. */
 export const onCharging = (cb: (level: number) => void) => listen<number>('charging', (e) => cb(e.payload));
 
@@ -259,6 +261,8 @@ export type Settings = {
   soundPulses: boolean;
   soundToggles: boolean;
   shortcut: Shortcut;
+  /** The Windows key opens the Sheet in place of Start. */
+  winKey: boolean;
   updates: boolean;
   phonePictures: boolean;
   /** The first-run setup is still to do. */
