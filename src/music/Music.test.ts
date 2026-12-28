@@ -14,7 +14,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 const song = (title: string) => ({ id: `id-${title}`, title, artist: 'Arijit Singh', seconds: 268, art: null });
-const state = (songs: unknown[], index = 0, more = {}) => ({ songs, index, status: 'playing', position: 0, message: null, repeat: 'off', endless: true, volume: 70, sleep: null, ...more });
+const state = (songs: unknown[], index = 0, more = {}) => ({ songs, index, status: 'playing', position: 0, message: null, repeat: 'off', endless: true, volume: 70, shape: { bands: [0, 0, 0, 0, 0, 0, 0], even: true }, sleep: null, ...more });
 const tell = async (s: unknown) => {
   handlers.get('player')!({ payload: s });
   await vi.advanceTimersByTimeAsync(0);
@@ -232,4 +232,23 @@ test('similar songs get their own heading', async () => {
   await open();
   await tell(state([song('a'), { ...song('b'), auto: true }, { ...song('c'), auto: true }]));
   expect(screen.getAllByText('SIMILAR SONGS')).toHaveLength(1);
+});
+
+test('the equalizer: presets, one band by keyboard within its limits, and even loudness', async () => {
+  await open();
+  await press('Sound');
+  expect(screen.getByRole('button', { name: 'Flat' })).toHaveAttribute('aria-pressed', 'true');
+  await press('Bass');
+  const bass = [10, 10, 2, -4, -2, 2, 4];
+  expect(calls('player_shape')).toEqual([{ shape: { bands: bass, even: true } }]);
+  const low = screen.getByRole('slider', { name: '60 Hz' });
+  expect(low).toHaveAttribute('aria-valuenow', '10');
+  for (let i = 0; i < 5; i++) await fireEvent.keyDown(low, { key: 'ArrowUp' });
+  expect(low).toHaveAttribute('aria-valuetext', '+12 dB');
+  expect(calls('player_shape')).toHaveLength(2);
+  await fireEvent.click(screen.getByRole('switch', { name: /^Even loudness/ }));
+  expect(calls('player_shape').at(-1)).toEqual({ shape: { bands: [12, 10, 2, -4, -2, 2, 4], even: false } });
+  // what the player says wins
+  await tell(state([song('a')], 0, { shape: { bands: bass, even: false } }));
+  expect(low).toHaveAttribute('aria-valuenow', '10');
 });

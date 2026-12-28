@@ -97,6 +97,8 @@ export const mediaPrevious = (): Promise<void> => invoke('media_previous');
 /** `auto`: added by endless play, not by the person. */
 export type Song = { id: string; title: string; artist: string; seconds: number; art: string | null; auto?: boolean };
 export type Repeat = 'off' | 'all' | 'one';
+/** The equalizer in dB for each of its seven bands, and one loudness for all songs. */
+export type Shape = { bands: number[]; even: boolean };
 /** Our own player: the queue, and which song in it is on (`songs.length` once it has ended). */
 export type PlayerState = {
   songs: Song[];
@@ -107,6 +109,7 @@ export type PlayerState = {
   repeat: Repeat;
   endless: boolean;
   volume: number;
+  shape: Shape;
   /** Pauses after so many minutes; 0: when the song ends. */
   sleep: number | null;
 };
@@ -125,6 +128,7 @@ export const playerRepeat = (repeat: Repeat): Promise<void> => invoke('player_re
 export const playerEndless = (on: boolean): Promise<void> => invoke('player_endless', { on });
 export const playerVolume = (volume: number): Promise<void> => invoke('player_volume', { volume });
 export const playerSleep = (minutes: number | null): Promise<void> => invoke('player_sleep', { minutes });
+export const playerShape = (shape: Shape): Promise<void> => invoke('player_shape', { shape });
 /** Songs like the one with this id. */
 export const similarSongs = (id: string): Promise<Song[]> => invoke('similar_songs', { id });
 export const recentSongs = (): Promise<Song[]> => invoke('recent_songs');

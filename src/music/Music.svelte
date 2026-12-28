@@ -30,6 +30,7 @@
   } from '../lib/ipc';
   import NowPlayingTile from '../tiles/NowPlayingTile.svelte';
   import Slider from '../tiles/Slider.svelte';
+  import Sound from './Sound.svelte';
 
   let { onback }: { onback: () => void } = $props();
 
@@ -141,7 +142,7 @@
   }
 
   // what the left side shows while no search is typed
-  const VIEWS = { similar: 'Similar', recent: 'Recent', playlists: 'Playlists' };
+  const VIEWS = { similar: 'Similar', recent: 'Recent', playlists: 'Playlists', sound: 'Sound' };
   let view = $state<keyof typeof VIEWS>('playlists');
   let similar = $state.raw<Song[]>([]);
   let similarNote = $state('');
@@ -259,13 +260,15 @@
         {#if view === 'recent' && recent.length}<button class="view clear" onclick={forget}>Clear</button>{/if}
       </div>
     {/if}
-    <p class="note" role="status">{query.trim() ? message : view === 'similar' ? similarNote : view === 'recent' ? (recent.length ? '' : 'Songs you play show here') : note}</p>
+    <p class="note" role="status">{query.trim() ? message : view === 'similar' ? similarNote : view === 'recent' ? (recent.length ? '' : 'Songs you play show here') : view === 'sound' ? '' : note}</p>
     {#if query.trim()}
       {@render songs(results, playSong)}
     {:else if view === 'similar'}
       {@render songs(similar, playSong)}
     {:else if view === 'recent'}
       {@render songs(recent, playSong)}
+    {:else if view === 'sound'}
+      {#if player}<Sound shape={player.shape} />{/if}
     {:else if opened}
       <div class="head">
         <span class="label">{opened.list.title}</span>
