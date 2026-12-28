@@ -1,5 +1,6 @@
 //! What the player keeps between two runs: the queue with its place, and the songs heard last.
 
+use crate::dsp::Shape;
 use crate::player::{PlayerState, Status};
 use crate::queue::Repeat;
 use crate::store;
@@ -26,6 +27,7 @@ pub struct Saved {
     pub endless: bool,
     /// 0 to 100
     pub volume: u8,
+    pub shape: Shape,
 }
 
 impl Default for Saved {
@@ -37,6 +39,7 @@ impl Default for Saved {
             repeat: Repeat::Off,
             endless: true,
             volume: 100,
+            shape: Shape::default(),
         }
     }
 }
@@ -51,6 +54,7 @@ impl From<PlayerState> for Saved {
             repeat: s.repeat,
             endless: s.endless,
             volume: s.volume,
+            shape: s.shape,
         }
     }
 }

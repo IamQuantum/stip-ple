@@ -1,6 +1,8 @@
 //! The bar's own player: Windows' MediaPlayer fed with songs already on disk. The current and
 //! the next song are always loaded together, so one runs into the other without a gap.
 
+use crate::decode;
+use crate::dsp::{SHAPE, Shape};
 use crate::queue::{Queue, Repeat};
 use crate::remember::{self, Saved};
 use crate::songs;
@@ -8,8 +10,9 @@ use crate::ytdlp::Trouble;
 use crate::ytmusic::{self, Song};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use windows::Foundation::{TimeSpan, TypedEventHandler, Uri};
@@ -46,6 +49,7 @@ pub struct PlayerState {
     pub endless: bool,
     /// 0 to 100
     pub volume: u8,
+    pub shape: Shape,
     /// Pauses after so many minutes; 0: when the song ends.
     pub sleep: Option<u32>,
 }
@@ -67,6 +71,7 @@ enum Cmd {
     Repeat(Repeat),
     Endless(bool),
     Volume(u8),
+    Shape(Shape),
     Sleep(Option<u32>),
     /// The time is up; the number tells an older timer apart.
     Slept(u64),
@@ -94,6 +99,67 @@ fn span(s: f64) -> TimeSpan {
 /// Loudness is heard in steps of its square, so the middle of the slider sounds like half.
 fn loudness(volume: u8) -> f64 {
     (volume.min(100) as f64 / 100.0).powi(2)
+}
+
+/// A fade that is heard as soft, not as slow.
+const SHORT: Duration = Duration::from_millis(150);
+
+/// The player's volume and the way to it: music that stops or starts all at once clicks.
+#[derive(Clone, Default)]
+struct Fader {
+    /// Counts fades: a newer one ends the one before.
+    turn: Arc<AtomicU64>,
+    volume: Arc<AtomicU8>,
+}
+
+impl Fader {
+    fn full(&self) -> f64 {
+        loudness(self.volume.load(Ordering::Relaxed))
+    }
+
+    /// At once, and ends a fade.
+    fn set(&self, p: &MediaPlayer) {
+        self.turn.fetch_add(1, Ordering::SeqCst);
+        let _ = p.SetVolume(self.full());
+    }
+
+    fn change(&self, p: Option<&MediaPlayer>, volume: u8) {
+        self.volume.store(volume.min(100), Ordering::Relaxed);
+        if let Some(p) = p {
+            let _ = p.SetVolume(self.full());
+        }
+    }
+
+    /// Goes to silence or back. False when a newer fade took over.
+    fn walk(&self, p: &MediaPlayer, up: bool, time: Duration) -> bool {
+        const STEPS: u32 = 10;
+        let turn = self.turn.fetch_add(1, Ordering::SeqCst) + 1;
+        for n in 1..=STEPS {
+            let part = if up { n } else { STEPS - n } as f64 / STEPS as f64;
+            let _ = p.SetVolume(self.full() * part);
+            std::thread::sleep(time / STEPS);
+            if self.turn.load(Ordering::SeqCst) != turn {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn play(&self, p: &MediaPlayer) {
+        let _ = p.SetVolume(0.0).and_then(|_| p.Play());
+        let (me, p) = (self.clone(), p.clone());
+        std::thread::spawn(move || me.walk(&p, true, SHORT));
+    }
+
+    fn pause(&self, p: &MediaPlayer, time: Duration) {
+        let (me, p) = (self.clone(), p.clone());
+        std::thread::spawn(move || {
+            if me.walk(&p, false, time) {
+                let _ = p.Pause();
+                let _ = p.SetVolume(me.full());
+            }
+        });
+    }
 }
 
 /// How many songs after the current one are fetched in advance.
@@ -150,7 +216,7 @@ struct Engine {
     resume_at: f64,
     message: Option<String>,
     endless: bool,
-    volume: u8,
+    fader: Fader,
     sleep: Option<u32>,
     /// Counts sleep timers.
     timer: u64,
@@ -192,16 +258,7 @@ impl Engine {
         if !self.want_playing {
             return Status::Paused;
         }
-        let state = || {
-            self.list
-                .as_ref()
-                .and(self.player.as_ref())?
-                .PlaybackSession()
-                .ok()?
-                .PlaybackState()
-                .ok()
-        };
-        if state() == Some(MediaPlaybackState::Playing) {
+        if self.sounds() {
             Status::Playing
         } else {
             Status::Loading
@@ -217,7 +274,8 @@ impl Engine {
             message: self.message.clone(),
             repeat: self.queue.repeat,
             endless: self.endless,
-            volume: self.volume,
+            volume: self.fader.volume.load(Ordering::Relaxed),
+            shape: *SHAPE.lock().unwrap(),
             sleep: self.sleep,
         });
     }
@@ -243,12 +301,25 @@ impl Engine {
         });
     }
 
-    fn pause(&mut self) {
+    fn pause(&mut self, fade: Duration) {
         self.want_playing = false;
         self.sleep = None;
         if let (Some(p), Some(_)) = (&self.player, &self.list) {
-            let _ = p.Pause();
+            self.fader.pause(p, fade);
         }
+    }
+
+    fn sounds(&self) -> bool {
+        let state = || {
+            self.list
+                .as_ref()
+                .and(self.player.as_ref())?
+                .PlaybackSession()
+                .ok()?
+                .PlaybackState()
+                .ok()
+        };
+        state() == Some(MediaPlaybackState::Playing)
     }
 
     fn fetch(&mut self, id: &str, wait: Duration) {
@@ -269,8 +340,12 @@ impl Engine {
         self.ticket = self.queue.ticket();
         self.next_id = None;
         self.started = false;
+        let sounds = self.sounds();
         self.list = None;
         if let Some(p) = &self.player {
+            if sounds {
+                self.fader.walk(p, false, SHORT);
+            }
             let _ = p.Pause();
             let _ = p.SetSource(None);
         }
@@ -293,7 +368,7 @@ impl Engine {
         {
             if let Some(why) = self.bad.get(&id).cloned() {
                 self.leave(why);
-            } else if songs::path(&id).exists() {
+            } else if songs::ready(&id) {
                 self.waiting = false;
                 if let Err(e) = self.start() {
                     self.broken(&id, e.message());
@@ -306,7 +381,7 @@ impl Engine {
         if self.rest == Some(self.ticket) || !self.want_playing && self.list.is_none() {
             return; // nothing is wanted yet: a queue from last time, or one that gave up
         }
-        let missing = |s: &&Song| !self.bad.contains_key(&s.id) && !songs::path(&s.id).exists();
+        let missing = |s: &&Song| !self.bad.contains_key(&s.id) && !songs::ready(&s.id);
         let next = self.queue.ahead(AHEAD).find(missing);
         if let Some(id) = next.map(|s| s.id.clone())
             && self.fetching.is_empty()
@@ -388,7 +463,7 @@ impl Engine {
     /// Keeps the song after the current one loaded, whatever was done to the queue.
     fn sync_next(&mut self) {
         let Some(list) = &self.list else { return };
-        let ready = |s: &&Song| songs::path(&s.id).exists();
+        let ready = |s: &&Song| songs::ready(&s.id);
         let stops = self.sleep == Some(0);
         let upcoming = self.queue.upcoming().filter(|s| !stops && ready(s));
         let upcoming = upcoming.cloned();
@@ -418,8 +493,11 @@ impl Engine {
     }
 
     fn item(song: &Song) -> Result<MediaPlaybackItem> {
-        let file = HSTRING::from(songs::path(&song.id).as_path());
-        let source = MediaSource::CreateFromUri(&Uri::CreateUri(&file)?)?;
+        let path = songs::path(&song.id);
+        // without our own reader there is no equalizer, but there is music
+        let source = decode::source(&path, songs::level(&song.id)).or_else(|_| {
+            MediaSource::CreateFromUri(&Uri::CreateUri(&HSTRING::from(path.as_path()))?)
+        })?;
         let item = MediaPlaybackItem::Create(&source)?;
         let show = item.GetDisplayProperties()?;
         show.SetType(MediaPlaybackType::Music)?;
@@ -437,7 +515,7 @@ impl Engine {
     fn new_player(&self) -> Result<MediaPlayer> {
         let p = MediaPlayer::new()?;
         p.SetIsMuted(self.muted)?;
-        p.SetVolume(loudness(self.volume))?;
+        p.SetRealTimePlayback(true)?; // a change of the equalizer is heard sooner
         // Next and Previous on the keyboard follow our queue, not the two loaded songs
         let keys = p.CommandManager()?;
         keys.NextBehavior()?
@@ -508,6 +586,7 @@ impl Engine {
             self.resume_at = 0.0;
         }
         self.list = Some(list);
+        self.fader.set(&p);
         if self.want_playing { p.Play() } else { Ok(()) }
     }
 
@@ -520,7 +599,8 @@ impl Engine {
                 self.ticket = self.queue.ticket(); // nothing is loaded before Play
                 self.resume_at = s.position;
                 self.endless = s.endless;
-                self.volume = s.volume.min(100);
+                self.fader.change(None, s.volume);
+                *SHAPE.lock().unwrap() = s.shape.checked();
             }
             Cmd::Move(from, to) => self.queue.shift(from, to),
             Cmd::Shuffle => self.queue.shuffle(),
@@ -532,12 +612,8 @@ impl Engine {
                     self.queue.drop_auto();
                 }
             }
-            Cmd::Volume(volume) => {
-                self.volume = volume.min(100);
-                if let Some(p) = &self.player {
-                    let _ = p.SetVolume(loudness(self.volume));
-                }
-            }
+            Cmd::Volume(volume) => self.fader.change(self.player.as_ref(), volume),
+            Cmd::Shape(shape) => *SHAPE.lock().unwrap() = shape.checked(),
             Cmd::Sleep(minutes) => {
                 self.sleep = minutes;
                 self.timer += 1;
@@ -549,7 +625,9 @@ impl Engine {
                     });
                 }
             }
-            Cmd::Slept(timer) if timer == self.timer && self.sleep.is_some() => self.pause(),
+            Cmd::Slept(timer) if timer == self.timer && self.sleep.is_some() => {
+                self.pause(Duration::from_secs(4))
+            }
             Cmd::Slept(_) => return,
             Cmd::Similar(id, songs) => {
                 let last = self.queue.songs.last().map(|s| &s.id);
@@ -579,11 +657,11 @@ impl Engine {
                 self.want_playing = !self.want_playing;
                 match (&self.player, &self.list) {
                     (Some(p), Some(_)) => {
-                        let _ = if self.want_playing {
-                            p.Play()
+                        if self.want_playing {
+                            self.fader.play(p);
                         } else {
-                            p.Pause()
-                        };
+                            self.fader.pause(p, SHORT);
+                        }
                     }
                     // stopped after errors: try again
                     _ if self.want_playing && !self.waiting => {
@@ -622,14 +700,14 @@ impl Engine {
                     let _ = list.Items().and_then(|i| i.RemoveAt(0));
                 }
                 if self.sleep == Some(0) {
-                    self.pause(); // set too late to take the next song out
+                    self.pause(SHORT); // set too late to take the next song out
                 }
             }
             Cmd::Ended(load) if load == self.load => {
                 self.queue.ended();
                 self.want_playing = true;
                 if self.sleep == Some(0) {
-                    self.pause();
+                    self.pause(SHORT);
                 }
             }
             Cmd::Failed(load, item) if load == self.load => {
@@ -703,7 +781,10 @@ fn spawn(muted: bool, notify: Box<dyn Fn(PlayerState) + Send>) -> Sender<Cmd> {
             resume_at: 0.0,
             message: None,
             endless: false,
-            volume: 100,
+            fader: Fader {
+                volume: Arc::new(100.into()),
+                ..Default::default()
+            },
             sleep: None,
             timer: 0,
             asked: None,
@@ -834,6 +915,11 @@ pub fn player_volume(app: AppHandle, volume: u8) {
     send(&app, Cmd::Volume(volume));
 }
 
+#[tauri::command]
+pub fn player_shape(app: AppHandle, shape: Shape) {
+    send(&app, Cmd::Shape(shape));
+}
+
 /// Pauses after so many minutes, or when the song ends (0); None turns it off.
 #[tauri::command]
 pub fn player_sleep(app: AppHandle, minutes: Option<u32>) {
@@ -898,7 +984,7 @@ mod tests {
         .unwrap();
         until("the first song", &|s| s.status == Status::Playing);
         let start = Instant::now();
-        while !songs::path("ZFZM6jDTWd4").exists() {
+        while !songs::ready("ZFZM6jDTWd4") {
             assert!(
                 start.elapsed() < Duration::from_secs(60),
                 "the next song never came"
@@ -1040,7 +1126,7 @@ mod tests {
         };
         println!("first song after {:?}", playing(0));
         let start = Instant::now();
-        while !ids.iter().all(|id| songs::path(id).exists()) {
+        while !ids.iter().all(|id| songs::ready(id)) {
             assert!(
                 start.elapsed() < Duration::from_secs(60),
                 "the next two never came"

@@ -6,6 +6,8 @@ mod claude;
 mod clipboard;
 mod codex;
 mod connections;
+mod decode;
+mod dsp;
 mod geometry;
 mod google;
 pub mod guard;
@@ -316,6 +318,7 @@ pub fn run() {
             player::player_endless,
             player::player_volume,
             player::player_sleep,
+            player::player_shape,
             now_playing::now_playing,
             now_playing::media_toggle,
             now_playing::media_next,

@@ -23,6 +23,32 @@ pub fn path(id: &str) -> PathBuf {
     dir().join(format!("{id}.webm"))
 }
 
+/// On disk and measured.
+pub fn ready(id: &str) -> bool {
+    let song = path(id);
+    song.exists() && gain_path(&song).exists()
+}
+
+/// Beside the song: how much louder or quieter it should be, in dB.
+fn gain_path(song: &Path) -> PathBuf {
+    song.with_extension("gain")
+}
+
+/// One that can't be measured gets 0 and still plays.
+fn measure(song: &Path) -> Result<(), Trouble> {
+    let gain = crate::decode::level(song).unwrap_or(0.0);
+    fs::write(gain_path(song), gain.to_string())
+        .map_err(|e| Trouble::Song(format!("Can't save the song: {e}")))
+}
+
+pub fn level(id: &str) -> f64 {
+    let text = fs::read_to_string(gain_path(&path(id))).unwrap_or_default();
+    text.parse()
+        .ok()
+        .filter(|l: &f64| l.is_finite())
+        .unwrap_or(0.0)
+}
+
 /// Deletes every kept song but these; one that is still open goes the next time.
 pub fn keep_only(ids: &[&str]) {
     for file in fs::read_dir(dir()).into_iter().flatten().flatten() {
@@ -101,7 +127,7 @@ fn download(
     }
 }
 
-/// Makes sure the song is on disk. Blocking, for a worker thread; an interrupted download
+/// Makes sure the song is on disk and measured. Blocking, for a worker thread; an interrupted download
 /// goes on where it stopped.
 pub fn fetch(id: &str) -> Result<(), Trouble> {
     if !valid_id(id) {
@@ -109,16 +135,28 @@ pub fn fetch(id: &str) -> Result<(), Trouble> {
     }
     let to = path(id);
     if to.exists() {
-        return Ok(());
+        // from before songs were measured, or stopped in between
+        return if ready(id) { Ok(()) } else { measure(&to) };
     }
     fs::create_dir_all(dir()).map_err(|e| Trouble::Song(e.to_string()))?;
     let get = |link: &str, from| http::part(link, from, PIECE);
-    download(&to, || resolve(id), get, Duration::from_millis(500))
+    download(&to, || resolve(id), get, Duration::from_millis(500))?;
+    measure(&to)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_song_that_cannot_be_measured_still_plays() {
+        let song = std::env::temp_dir().join(format!("stip-ple-bad-{}.webm", std::process::id()));
+        fs::write(&song, "not a song").unwrap();
+        measure(&song).unwrap();
+        assert_eq!(fs::read_to_string(gain_path(&song)).unwrap(), "0");
+        fs::remove_file(gain_path(&song)).unwrap();
+        fs::remove_file(&song).unwrap();
+    }
 
     fn run(name: &str, song: &[u8], whole: bool, fail: &[usize]) -> (Result<(), Trouble>, Vec<u8>) {
         let to = std::env::temp_dir().join(format!("stip-ple-{name}-{}", std::process::id()));

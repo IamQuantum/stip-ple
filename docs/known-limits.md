@@ -32,6 +32,10 @@ The left of the bar draws each window's own icon in one colour, using the icon's
 - Endless play adds ten similar songs when fewer than two are left, not while repeating. YouTube Music chooses them from the last song, without an account. Playing a song of your own choice removes the similar ones still to come.
 - Shuffle mixes the songs still to come once; it can't be undone, and songs added later aren't mixed.
 - The sleep timer ends when stip·ple does.
+- The equalizer and even loudness are for songs in the built-in player only. A change is heard after about half a second.
+- Most of today's songs are already as loud as they can be. A raised band then mostly changes the balance: short peaks are turned down so that nothing distorts, and the rest gives way a little.
+- Even loudness brings songs to about -9 LUFS, at most 12 dB down and 6 dB up. Each song is measured once; one that can't be measured plays as it is.
+- Pausing with a media key or from Windows' own controls stops at once, without the short fade.
 - The last 50 songs played are kept on the PC until **Clear**.
 - The Dot and the Now playing tile show our own song, unless it is paused while another app plays. The buttons are for the song that is shown.
 - Closing the Background apps flyout does not give the keyboard back to the last app, because that would close the menu an app has just opened.
